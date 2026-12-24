@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Para usar no Azure Cloud Shell: mostra um link novo para criar a senha.
+echo "Gerando o link. Leva cerca de 1 minuto."
+az vm run-command invoke -g minha-vps -n vps-joao --command-id RunShellScript \
+  --scripts "curl -fsSL https://raw.githubusercontent.com/jotavede/hub-pessoal/main/senha.sh | bash" \
+  --query "value[0].message" -o tsv
