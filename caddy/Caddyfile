@@ -1,0 +1,8 @@
+# Quando tiver domínio: troque HUB_HOST no arquivo ~/hub/.env e rode "docker compose up -d".
+http://{$HUB_IP} {
+	redir https://{$HUB_HOST}{uri} 302
+}
+{$HUB_HOST} {
+	encode gzip
+	reverse_proxy app:8000
+}

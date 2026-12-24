@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Hub</title>
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<canvas id="fundo" aria-hidden="true"></canvas>
+
+<main id="porta" hidden>
+  <form id="f-entrar">
+    <h1 id="porta-titulo">Entrar</h1>
+    <p id="porta-texto"></p>
+    <input type="text" name="username" value="hub" autocomplete="username" hidden>
+    <label for="senha">Senha</label>
+    <input id="senha" type="password" required autocomplete="current-password">
+    <p class="erro" id="porta-erro" role="alert"></p>
+    <button class="forte" id="porta-botao">Entrar</button>
+  </form>
+</main>
+
+<div id="hub" hidden>
+  <header>
+    <h1 id="mes" aria-live="polite"></h1>
+    <nav aria-label="Mudar de mês">
+      <button class="icone" id="antes" aria-label="Mês anterior"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button id="hoje">Hoje</button>
+      <button class="icone" id="depois" aria-label="Próximo mês"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button class="icone" id="abrir-cor" aria-label="Cor do fundo"><span>Cor</span></button>
+    </nav>
+    <div class="acoes">
+      <button id="abrir-agendas">Conexões</button>
+      <button class="forte" id="novo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Novo evento</span></button>
+    </div>
+  </header>
+  <p id="aviso" role="status" hidden></p>
+  <main class="colunas">
+    <section id="calendario" aria-label="Calendário do mês">
+      <div id="semana" aria-hidden="true"></div>
+      <div id="grade"></div>
+    </section>
+    <aside id="dia" aria-live="polite">
+      <h2 id="dia-titulo"></h2>
+      <ul id="dia-lista"></ul>
+      <div id="depois-bloco"><h3>Depois disso</h3><ul id="depois-lista"></ul></div>
+    </aside>
+  </main>
+</div>
+
+<dialog id="d-evento" aria-labelledby="ev-cab">
+  <form id="f-evento" novalidate>
+    <div class="topo"><h2 id="ev-cab">Novo evento</h2><button type="button" class="icone fechar" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <label for="ev-titulo">Nome</label>
+    <input id="ev-titulo" maxlength="200" autocomplete="off">
+    <label class="marca"><input type="checkbox" id="ev-inteiro"> Dia inteiro</label>
+    <div class="par">
+      <div><label for="ev-d1">Começa</label><input id="ev-d1" type="date"></div>
+      <div class="hora"><label for="ev-h1">Hora</label><input id="ev-h1" type="time"></div>
+    </div>
+    <div class="par">
+      <div><label for="ev-d2">Termina</label><input id="ev-d2" type="date"></div>
+      <div class="hora"><label for="ev-h2">Hora</label><input id="ev-h2" type="time"></div>
+    </div>
+    <label for="ev-repete">Repete</label>
+    <select id="ev-repete"><option value="">Não repete</option><option value="DAILY">Todo dia</option><option value="WEEKLY">Toda semana</option><option value="MONTHLY">Todo mês</option><option value="YEARLY">Todo ano</option></select>
+    <p class="dica" id="ev-serie" hidden>Este evento se repete. A mudança vale para todas as datas.</p>
+    <label for="ev-local">Local</label>
+    <input id="ev-local" maxlength="300" autocomplete="off">
+    <label for="ev-notas">Notas</label>
+    <textarea id="ev-notas" rows="3" maxlength="4000"></textarea>
+    <p class="erro" id="ev-erro" role="alert"></p>
+    <div class="rodape"><button type="button" id="ev-apagar" class="perigo">Apagar</button><button class="forte">Salvar evento</button></div>
+  </form>
+</dialog>
+
+<dialog id="d-ver" aria-labelledby="ver-titulo">
+  <div class="topo"><h2 id="ver-titulo"></h2><button type="button" class="icone fechar" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <p id="ver-quando"></p><p id="ver-local"></p><p id="ver-notas"></p><p class="dica" id="ver-origem"></p>
+</dialog>
+
+<dialog id="d-cor" aria-labelledby="cor-cab">
+  <div class="topo"><h2 id="cor-cab">Cor do fundo</h2><button type="button" class="icone fechar" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="cores"></div>
+  <label for="cor-livre">Outra cor</label>
+  <input id="cor-livre" type="color">
+  <p class="dica">Cores escuras são clareadas para dar leitura no fundo preto.</p>
+  <p class="erro" id="cor-erro" role="alert"></p>
+</dialog>
+
+<dialog id="d-agendas" aria-labelledby="ag-cab">
+  <div class="topo"><h2 id="ag-cab">Conexões</h2><button type="button" class="icone fechar" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <ul id="ag-lista"></ul>
+
+  <details id="ag-trazer">
+    <summary>Mostrar minha agenda do Google aqui</summary>
+    <ol>
+      <li>No computador, abra as <a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noopener">configurações do Google Agenda</a>.</li>
+      <li>Na lista da esquerda, clique no nome da sua agenda.</li>
+      <li>Desça até “Endereço secreto no formato iCal” e copie.</li>
+      <li>Cole aqui embaixo.</li>
+    </ol>
+    <form id="f-agenda" novalidate>
+      <label for="ag-url">Endereço secreto</label>
+      <input id="ag-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://calendar.google.com/…/basic.ics">
+      <label for="ag-nome">Nome (se quiser mudar)</label>
+      <input id="ag-nome" maxlength="80" autocomplete="off">
+      <fieldset><legend>Cor</legend><div id="ag-cores"></div></fieldset>
+      <p class="erro" id="ag-erro" role="alert"></p>
+      <button class="forte">Conectar agenda</button>
+    </form>
+    <p class="dica">Usa só o calendário do iPhone? No app Calendário, toque no “i” ao lado do calendário, ative “Calendário Público” e cole o link aqui. Quem tiver esse link consegue ver o calendário.</p>
+  </details>
+
+  <details>
+    <summary>Ver os eventos daqui no celular</summary>
+    <p>O celular passa a mostrar os eventos que você criar neste site.</p>
+    <p><strong>iPhone ou iPad:</strong> abra este site no aparelho e toque no botão.</p>
+    <a class="botao" id="feed-apple">Assinar no iPhone</a>
+    <p><strong>Android:</strong> clique no botão pelo computador. A agenda aparece no Google Agenda do celular.</p>
+    <a class="botao" id="feed-google" target="_blank" rel="noopener">Assinar no Google Agenda</a>
+    <p class="dica">O Google busca novidades no ritmo dele e pode levar horas.</p>
+    <button type="button" id="feed-copiar">Copiar o link</button>
+    <button type="button" id="feed-trocar" class="perigo">Trocar o link</button>
+    <p class="dica">Esse link abre sua agenda sem senha. Se ele vazar, troque.</p>
+  </details>
+  <div class="rodape"><button type="button" id="sair">Sair deste aparelho</button><button type="button" id="ag-agora">Atualizar agora</button></div>
+</dialog>
+<script src="fundo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

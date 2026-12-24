@@ -1,0 +1,21 @@
+name: hub
+services:
+  app:
+    build: ./app
+    restart: unless-stopped
+    volumes: [dados:/data]
+    # sem "ports": só o Caddy fala com o app
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      HUB_IP: ${HUB_IP}
+      HUB_HOST: ${HUB_HOST}
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy_dados:/data
+    depends_on: [app]
+volumes:
+  dados:
+  caddy_dados:
