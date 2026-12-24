@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Para usar no Azure Cloud Shell: manda a VPS instalar o hub.
+echo "Instalando. Espere de 3 a 6 minutos com esta aba aberta."
+az vm run-command invoke -g minha-vps -n vps-joao --command-id RunShellScript \
+  --scripts "curl -fsSL https://raw.githubusercontent.com/jotavede/hub-pessoal/main/azure.sh | bash" \
+  --query "value[0].message" -o tsv
