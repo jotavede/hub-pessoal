@@ -55,7 +55,7 @@ function avisar(txt, fica) {
 /* ---- entrar ---- */
 function mostrarPorta(configurado) {
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
-  eventos = perto = tarefas = []; fundo.texto(''); ['grade', 'agora-lista', 'foco-lista', 'guardadas-lista', 'dia-lista', 'depois-lista'].forEach(i => $(i).replaceChildren()); fundo.focos([]);
+  eventos = perto = tarefas = []; ['grade', 'agora-lista', 'foco-lista', 'guardadas-lista', 'dia-lista', 'depois-lista'].forEach(i => $(i).replaceChildren()); fundo.focos([]);
   hashCodigo = new URLSearchParams(location.hash.slice(1)).get('codigo') || '';
   const criar = !!hashCodigo;
   $('porta-titulo').textContent = criar ? 'Crie sua senha' : 'Entrar';
@@ -77,7 +77,7 @@ function abrirHub() { $('porta').hidden = true; $('hub').hidden = false; mostrar
 /* ---- telas: início (endereço limpo) e #calendario, para o botão voltar do aparelho funcionar ---- */
 function mostrarTela() {
   const cal = location.hash === '#calendario'; $('inicio').hidden = cal; $('tela-cal').hidden = !cal;
-  document.title = cal ? 'Calendário' : 'Hub'; relogio(); acender();
+  document.title = cal ? 'Calendário' : 'Hub'; dataDeHoje(); acender();
 }
 addEventListener('hashchange', () => {
   if ($('hub').hidden || location.hash.includes('codigo=')) return;
@@ -86,12 +86,9 @@ addEventListener('hashchange', () => {
 });
 $('voltar').onclick = e => { e.preventDefault(); history.pushState(null, '', '/'); dispatchEvent(new HashChangeEvent('hashchange')); };
 addEventListener('popstate', () => { if (!$('hub').hidden) mostrarTela(); });
-function relogio() {
-  const n = new Date(), t = `${p2(n.getHours())}:${p2(n.getMinutes())}`;
-  if ($('relogio').textContent !== t) { $('relogio').textContent = t; if (!$('inicio').hidden) acender(); }
-  $('data-hoje').textContent = maiuscula(longa(iso(n))).replace('-', '\u2011');
+function dataDeHoje() {   // quebra só depois do dia da semana
+  $('data-hoje').textContent = maiuscula(longa(iso(new Date()))).replace('-', '\u2011').replace(/(?<!,) /g, '\u00a0');
 }
-setInterval(() => { if (!document.hidden && !$('hub').hidden) relogio(); }, 1000);
 
 /* ---- calendário ---- */
 function limites() {
@@ -140,11 +137,7 @@ function desenhar() {
 }
 function acender() {
   if ($('hub').hidden) return;
-  if (!$('inicio').hidden) { const r = $('relogio'), alt = fundo.texto(r.textContent, r.getBoundingClientRect()); fundo.focos([]);
-    if (alt && Math.abs(r.offsetHeight - alt) > 1) { r.style.height = alt + 'px'; fundo.texto(r.textContent, r.getBoundingClientRect()); }
-    return;
-  }
-  fundo.texto('');
+  if (!$('inicio').hidden) return fundo.focos([]);
   fundo.focos([...document.querySelectorAll('.d')].flatMap(b => {
     const n = noDia(b.dataset.dia).length; if (!n) return [];
     const r = b.getBoundingClientRect();
@@ -222,7 +215,7 @@ function desenharAgora() {
   const foco = $('agora-lista').contains(document.activeElement) ? [...$('agora-lista').children].indexOf(document.activeElement) : -1;
   $('agora-lista').replaceChildren(...partes); if (foco >= 0) $('agora-lista').children[foco]?.focus();
 }
-setInterval(() => { if (!document.hidden && !$('hub').hidden) { desenharAgora(); acender(); } }, 15000);
+setInterval(() => { if (!document.hidden && !$('hub').hidden) { dataDeHoje(); desenharAgora(); acender(); } }, 15000);
 
 /* ---- adição rápida ---- */
 function lerRapida() {
