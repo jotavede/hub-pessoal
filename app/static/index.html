@@ -29,20 +29,18 @@
 </main>
 
 <div id="hub" hidden>
-  <header>
-    <h1 id="mes" aria-live="polite"></h1>
-    <nav aria-label="Mudar de mês">
-      <button class="icone" id="antes" aria-label="Mês anterior"><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-left"/></svg></button>
-      <button id="hoje"><svg class="ic" aria-hidden="true"><use href="icones.svg#calendar"/></svg>Hoje</button>
-      <button class="icone" id="depois" aria-label="Próximo mês"><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-right"/></svg></button>
-      <button class="icone" id="abrir-cor" aria-label="Cor do site"><svg class="ic" aria-hidden="true"><use href="icones.svg#brush"/></svg><span>Cor</span></button>
-    </nav>
-    <div class="acoes">
-      <button id="abrir-agendas"><svg class="ic" aria-hidden="true"><use href="icones.svg#sliders-horizontal"/></svg>Ajustes</button>
-      <button class="forte" id="novo"><svg class="ic" aria-hidden="true"><use href="icones.svg#plus"/></svg><span>Novo evento</span></button>
-    </div>
-  </header>
   <p id="aviso" role="status" hidden></p>
+
+  <main id="inicio">
+    <div id="abertura">
+      <h1><time id="relogio"></time><span id="data-hoje"></span></h1>
+      <nav aria-label="Telas">
+        <a class="porta" href="#calendario"><svg class="ic" aria-hidden="true"><use href="icones.svg#calendar"/></svg><span><strong>Calendário</strong><small id="porta-cal"></small></span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-right"/></svg></a>
+        <button id="abrir-cor"><svg class="ic" aria-hidden="true"><use href="icones.svg#brush"/></svg>Cor</button>
+        <button id="abrir-agendas"><svg class="ic" aria-hidden="true"><use href="icones.svg#sliders-horizontal"/></svg>Ajustes</button>
+      </nav>
+    </div>
+    <div id="meu-dia">
   <section id="agora" aria-label="Agora">
     <div id="agora-lista"></div>
     <form id="f-rapida" novalidate>
@@ -51,12 +49,26 @@
       <p id="rapida-leitura" aria-live="polite"></p>
     </form>
   </section>
-  <main class="colunas">
     <section id="tarefas" aria-labelledby="tarefas-titulo">
       <h2 id="tarefas-titulo"><svg class="ic" aria-hidden="true"><use href="icones.svg#checkbox-on"/></svg>Para hoje</h2>
       <ul id="foco-lista"></ul>
       <details id="guardadas"><summary><svg class="ic" aria-hidden="true"><use href="icones.svg#archive"/></svg><span></span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary><ul id="guardadas-lista"></ul></details>
     </section>
+    </div>
+  </main>
+
+  <div id="tela-cal" hidden>
+    <header>
+      <a class="botao icone" href="#" id="voltar" aria-label="Voltar ao início"><svg class="ic" aria-hidden="true"><use href="icones.svg#home"/></svg></a>
+      <h1 id="mes" aria-live="polite" tabindex="-1"></h1>
+      <nav aria-label="Mudar de mês">
+        <button class="icone" id="antes" aria-label="Mês anterior"><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-left"/></svg></button>
+        <button id="hoje"><svg class="ic" aria-hidden="true"><use href="icones.svg#calendar"/></svg>Hoje</button>
+        <button class="icone" id="depois" aria-label="Próximo mês"><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-right"/></svg></button>
+      </nav>
+      <button class="forte" id="novo"><svg class="ic" aria-hidden="true"><use href="icones.svg#plus"/></svg><span>Novo evento</span></button>
+    </header>
+    <main class="colunas">
     <section id="calendario" aria-label="Calendário do mês">
       <div id="semana" aria-hidden="true"></div>
       <div id="grade"></div>
@@ -66,7 +78,8 @@
       <ul id="dia-lista"></ul>
       <div id="depois-bloco"><h3>Depois disso</h3><ul id="depois-lista"></ul></div>
     </aside>
-  </main>
+    </main>
+  </div>
 </div>
 
 <dialog id="d-evento" aria-labelledby="ev-cab">

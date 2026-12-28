@@ -3,7 +3,9 @@
   const canvas = document.getElementById('fundo'), ctx = canvas.getContext('2d');
   const RAMP = ' .:-=+*#%@', GREEN_FROM = 7, FPS = 24;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  let GREEN = '#5fd2a7', GRAY = '#4a5450', cols, rows, cw, lh, t = 40, last = 0, raf = 0, mx = 0, my = 0, calor = 0, focos = [], brasa = new Float32Array(0);
+  let GREEN = '#5fd2a7', GRAY = '#4a5450', cols, rows, cw, lh, t = 40, last = 0, raf = 0, mx = 0, my = 0, calor = 0, focos = [], brasa = new Float32Array(0), palavra = null, molde = null;
+  // números de 4x7 pixels; cada pixel vira um bloco de caracteres do fundo
+  const NUMEROS = { 0: '6999996', 1: '2622227', 2: '691248f', 3: 'e11611e', 4: '999f111', 5: 'f8e1196', 6: '688e996', 7: 'f112244', 8: '6996996', 9: '6997116', ':': '0010100' };
 
   function resize() {
     const dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight, f = w < 700 ? 12 : 15;
@@ -12,7 +14,25 @@
     ctx.font = `${f}px ui-monospace, Menlo, Consolas, monospace`; ctx.textBaseline = 'top';
     cw = ctx.measureText('M'.repeat(50)).width / 50; lh = Math.round(f * 1.2);
     cols = Math.ceil(w / cw); rows = Math.ceil(h / lh);
-    aquecer();
+    aquecer(); moldar();
+  }
+  // devolve a altura usada, em pixels de tela
+  function moldar() {
+    molde = null; if (!palavra || !palavra.r.width) return 0;
+    const { t: txt, r } = palavra, vao = Math.floor(r.width / cw), pontos = [...txt].reduce((n, c) => n + (c === ':' ? 1 : 4), 0), n = txt.length - 1;
+    let a = Math.min(4, Math.floor(vao / (pontos + n))); if (a < 2) a = 2;
+    const g = pontos * a + n * a <= vao ? a : 1, b = Math.max(1, Math.round(a * cw / lh));   // sem espaço, aperta só o intervalo
+    const x0 = Math.round(r.x / cw), y0 = Math.round(r.y / lh); molde = new Float32Array(cols * rows);
+    const por = (x, y, v) => { if (x >= 0 && y >= 0 && x < cols && y < rows) molde[y * cols + x] = v; };
+    const larg = pontos * a + n * g;
+    for (let y = y0 - 1; y <= y0 + 7 * b; y++) for (let x = x0 - 2; x < x0 + larg + 2; x++) por(x, y, -1);  // abre espaço para saltarem
+    let x = x0;
+    for (const c of txt) {
+      const w = c === ':' ? 1 : 4;
+      for (let l = 0; l < 7 * b; l++) for (let k = 0; k < w * a; k++) if (parseInt(NUMEROS[c][Math.floor(l / b)], 16) >> (w - 1 - Math.floor(k / a)) & 1) por(x + k, y0 + l, 1);
+      x += w * a + g;
+    }
+    return 7 * b * lh;
   }
   function aquecer() {
     brasa = new Float32Array(cols * rows);
@@ -44,6 +64,8 @@
       for (let x = 0; x < cols; x++) {
         let v = Math.min(1, Math.max(0, (field(x, y) - 0.2) / 0.75));
         v = v * v * (3 - 2 * v);
+        const m = molde ? molde[y * cols + x] : 0;
+        if (m === 1) v = .8 + v * .2; else if (m) v *= .2;       // o relógio respira junto com o fundo
         const i = Math.floor(v * n);
         if (i >= GREEN_FROM) { gray += ' '; green += RAMP[i]; } else { gray += RAMP[i]; green += ' '; }
       }
@@ -72,6 +94,7 @@
       GREEN = c; const m = i => Math.round(parseInt(c.slice(i, i + 2), 16) * .3 + 48); GRAY = `rgb(${m(1)},${m(3)},${m(5)})`;
       if (calm.matches) draw();
     },
+    texto(t, r) { palavra = t ? { t, r } : null; const alt = moldar(); if (calm.matches) draw(); return alt; },
     focos(f) { focos = f; aquecer(); if (calm.matches) draw(); } };
   resize(); ligar();
 })();
