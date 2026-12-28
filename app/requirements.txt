@@ -3,3 +3,4 @@ waitress==3.0.2
 icalendar==7.3.3
 recurring-ical-events==3.10.3
 tzdata
+pywebpush==2.5.0

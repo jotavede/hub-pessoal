@@ -8,7 +8,7 @@ const fmt = o => { const f = new Intl.DateTimeFormat('pt-BR', o); return s => f.
 const longa = fmt({ weekday: 'long', day: 'numeric', month: 'long' }), curta = fmt({ weekday: 'short', day: 'numeric', month: 'short' });
 const maiuscula = s => s[0].toUpperCase() + s.slice(1);
 
-let hoje = iso(new Date()), dia = hoje, mes = hoje.slice(0, 7), eventos = [], agendas = [], pedido = 0, editando = null, hashCodigo = '';
+let hoje = iso(new Date()), dia = hoje, mes = hoje.slice(0, 7), eventos = [], agendas = [], pedido = 0, editando = null, hashCodigo = '', perto = [], tarefas = [];
 
 async function api(caminho, metodo = 'GET', corpo) {
   let r;
@@ -34,7 +34,7 @@ function avisar(txt, fica) {
 /* ---- entrar ---- */
 function mostrarPorta(configurado) {
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
-  eventos = []; $('grade').replaceChildren(); fundo.focos([]);
+  eventos = perto = tarefas = []; ['grade', 'agora-lista', 'foco-lista', 'guardadas-lista', 'dia-lista', 'depois-lista'].forEach(i => $(i).replaceChildren()); fundo.focos([]);
   hashCodigo = new URLSearchParams(location.hash.slice(1)).get('codigo') || '';
   const criar = !!hashCodigo;
   $('porta-titulo').textContent = criar ? 'Crie sua senha' : 'Entrar';
@@ -61,6 +61,7 @@ function limites() {
   return { ini, semanas, fim: mais(ini, semanas * 7) };
 }
 async function carregar(agora) {
+  carregarPainel();
   const n = ++pedido, { ini, fim } = limites();
   try {
     const d = await api(`eventos?de=${ini}&ate=${mais(fim, 21)}${agora ? '&agora=1' : ''}`);
@@ -117,7 +118,7 @@ function item(e, texto) {
   b.dataset.cor = e.cor; return h('li', {}, b);
 }
 function desenharDia() {
-  $('dia-titulo').textContent = (dia === hoje ? 'Hoje, ' : '') + (dia === hoje ? longa(dia) : maiuscula(longa(dia)));
+  $('dia-titulo').textContent = (dia === hoje ? 'Hoje, ' + longa(dia) : maiuscula(longa(dia))).replace('-', '\u2011');
   const evs = noDia(dia);
   $('dia-lista').replaceChildren(...(evs.length ? evs.map(e => item(e, quando(e, dia))) : [h('li', { className: 'vazio', textContent: 'Nada marcado.' })]));
   const prox = eventos.filter(e => e.inicio.slice(0, 10) > dia).slice(0, 5);
@@ -140,6 +141,88 @@ $('calendario').addEventListener('touchend', e => {
   if (!toque) return; const dx = e.changedTouches[0].clientX - toque[0], dy = e.changedTouches[0].clientY - toque[1];
   if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) mudarMes(dx < 0 ? 1 : -1);
 }, { passive: true });
+
+/* ---- agora ---- */
+async function carregarPainel() {
+  try { const d = await api('painel'); if ($('hub').hidden) return; perto = d.eventos; tarefas = d.tarefas; desenharAgora(); desenharTarefas(); } catch { /* o calendário já mostra o aviso de conexão */ }
+}
+const instante = s => new Date(s).getTime();
+function falta(ms) {
+  const m = Math.max(1, Math.ceil(ms / 60000)); if (m < 60) return `${m} min`;
+  const horas = Math.floor(m / 60); return m % 60 ? `${horas} h ${m % 60} min` : `${horas} h`;
+}
+function bloco(rotulo, e, tempo, linha, parte) {
+  const b = h('button', { type: 'button', className: 'momento', onclick: () => e.agenda === 'hub' ? abrirEvento(e) : verEvento(e) },
+    h('small', { textContent: rotulo }), h('b', { textContent: tempo }), h('strong', { textContent: e.titulo }), h('span', { textContent: linha }));
+  b.dataset.cor = e.cor;
+  if (parte !== undefined) { const i = h('i'); i.style.width = `${Math.round(parte * 100)}%`; b.append(h('span', { className: 'barra' }, i)); }
+  return b;
+}
+function desenharAgora() {
+  const t = Date.now(), hora = perto.filter(e => !e.diaInteiro);
+  const atual = hora.filter(e => instante(e.inicio) <= t && instante(e.fim) > t).sort((a, b) => instante(a.fim) - instante(b.fim))[0];
+  const prox = hora.find(e => instante(e.inicio) > t), partes = [];
+  if (atual) partes.push(bloco('Agora', atual, `faltam ${falta(instante(atual.fim) - t)}`.replace('faltam 1 min', 'falta 1 min'), `até ${atual.fim.slice(11)}${atual.local ? ', ' + atual.local : ''}`, (t - instante(atual.inicio)) / (instante(atual.fim) - instante(atual.inicio))));
+  if (prox) {
+    const d = prox.inicio.slice(0, 10), qd = d === hoje ? 'hoje' : d === mais(hoje, 1) ? 'amanhã' : curta(d).replaceAll('.', '').replaceAll(' de ', ' ');
+    const ms = instante(prox.inicio) - t, longe = ms > 12 * 3600e3;
+    partes.push(bloco('A seguir', prox, longe ? `${qd}, ${prox.inicio.slice(11)}` : `em ${falta(ms)}`, longe ? prox.local : `às ${prox.inicio.slice(11)}${d === hoje ? '' : ' de ' + qd}${prox.local ? ', ' + prox.local : ''}`));
+  }
+  if (!atual) partes.unshift(h('p', { className: 'livre' }, h('strong', { textContent: 'Livre agora' }), prox ? '' : 'Nada com hora marcada nos próximos dias.'));
+  const inteiros = perto.filter(e => e.diaInteiro && e.inicio <= hoje && e.fim >= hoje);
+  if (inteiros.length) partes.push(h('p', { className: 'inteiros', textContent: 'Hoje, dia todo: ' + inteiros.map(e => e.titulo).join(', ') }));
+  const foco = $('agora-lista').contains(document.activeElement) ? [...$('agora-lista').children].indexOf(document.activeElement) : -1;
+  $('agora-lista').replaceChildren(...partes); if (foco >= 0) $('agora-lista').children[foco]?.focus();
+}
+setInterval(() => { if (!document.hidden && !$('hub').hidden) desenharAgora(); }, 15000);
+
+/* ---- adição rápida ---- */
+function lerRapida() {
+  const v = $('rapida').value; if (!v.trim()) return $('rapida-leitura').textContent = '';
+  const r = entender(v), rep = { DAILY: ', todo dia', WEEKLY: ', toda semana', MONTHLY: ', todo mês', YEARLY: ', todo ano' }[r.repete] || '';
+  $('rapida-leitura').textContent = r.tipo === 'tarefa' ? 'Vira tarefa. Para virar evento, diga o dia ou a hora.'
+    : `Evento: ${r.inicio.slice(0, 10) === hoje ? 'hoje' : longa(r.inicio)}, ${r.diaInteiro ? 'dia todo' : `${r.inicio.slice(11)} às ${r.fim.slice(11)}`}${rep}${r.titulo ? '' : '. Falta o nome.'}`;
+}
+$('rapida').oninput = lerRapida;
+$('f-rapida').onsubmit = async e => {
+  e.preventDefault();
+  const r = entender($('rapida').value), b = e.target.querySelector('button');
+  if (!r.titulo) { $('rapida-leitura').textContent = 'Escreva o que é, por exemplo: dentista sexta 14h.'; return $('rapida').focus(); }
+  b.disabled = true;
+  try {
+    if (r.tipo === 'tarefa') {
+      const t = await api('tarefas', 'POST', { titulo: r.titulo });
+      avisar(t.foco ? `Tarefa de hoje: ${r.titulo}` : `Tarefa guardada: ${r.titulo}. Os 3 destaques de hoje já estão cheios.`); carregarPainel();
+    } else {
+      await api('eventos', 'POST', r); avisar(`Evento criado: ${r.titulo}, ${longa(r.inicio)}`);
+      const mesAntes = mes; irPara(r.inicio.slice(0, 10)); if (mes === mesAntes) carregar();
+    }
+    $('rapida').value = ''; $('rapida-leitura').textContent = '';
+  } catch (x) { $('rapida-leitura').textContent = x.message; } finally { b.disabled = false; }
+};
+
+/* ---- tarefas ---- */
+async function mudarTarefa(id, d) { try { await api('tarefas/' + id, d ? 'PUT' : 'DELETE', d); } catch (e) { avisar(e.message); } await carregarPainel(); }
+const ESTRELA = 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z', LIXO = 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13';
+function icone(caminho) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', caminho); s.append(p); return s; }
+function linhaTarefa(t) {
+  const c = h('input', { type: 'checkbox', checked: t.feita, onchange: () => mudarTarefa(t.id, { feita: c.checked }) });
+  const li = h('li', { className: t.feita ? 'feita' : '' }, h('label', {}, c, h('span', { textContent: t.titulo })));
+  if (!t.feita) {
+    const e = h('button', { type: 'button', className: 'icone' + (t.foco ? ' cheia' : ''), onclick: () => mudarTarefa(t.id, { foco: !t.foco }) }, icone(ESTRELA));
+    e.setAttribute('aria-label', t.foco ? `Tirar de hoje: ${t.titulo}` : `Colocar em hoje: ${t.titulo}`); e.title = t.foco ? 'Tirar de hoje' : 'Colocar em hoje'; li.append(e);
+  }
+  if (!t.foco || t.feita) { const x = h('button', { type: 'button', className: 'icone', title: 'Apagar', onclick: () => { if (x.dataset.certeza) return mudarTarefa(t.id); x.dataset.certeza = 1; x.classList.add('perigo'); avisar('Toque de novo na lixeira para apagar.'); } }, icone(LIXO)); x.setAttribute('aria-label', `Apagar: ${t.titulo}`); li.append(x); }
+  return li;
+}
+let tinhaFoco = null;
+function desenharTarefas() {
+  const foco = tarefas.filter(t => t.foco).sort((a, b) => a.feita - b.feita), resto = tarefas.filter(t => !t.foco).sort((a, b) => a.feita - b.feita), abertas = resto.filter(t => !t.feita).length;
+  $('foco-lista').replaceChildren(...(foco.length ? foco.map(linhaTarefa) : [h('li', { className: 'vazio', textContent: abertas ? 'Escolha até 3 para hoje: toque na estrela.' : 'Nenhuma tarefa. Escreva uma no campo acima.' })]));
+  $('guardadas').hidden = !resto.length; $('guardadas').firstElementChild.textContent = abertas ? `Guardadas (${abertas})` : 'Concluídas hoje';
+  if (tinhaFoco !== !!foco.length) { tinhaFoco = !!foco.length; $('guardadas').open = !tinhaFoco; }
+  $('guardadas-lista').replaceChildren(...resto.map(linhaTarefa));
+}
 
 /* ---- eventos ---- */
 document.querySelectorAll('dialog').forEach(d => {
@@ -244,7 +327,7 @@ function listarAgendas() {
       if (!b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = 'Remover mesmo?'; b.classList.add('perigo'); return; }
       try { await api('agendas/' + a.id, 'DELETE'); } catch (e) { avisar(e.message); } carregar();
     };
-    return h('li', {}, bola, h('div', {}, a.nome, h('small', { className: a.erro ? 'erro' : '', textContent: a.erro || ha(a.lido) })), b);
+    return h('li', {}, bola, h('div', {}, a.nome, h('small', { className: a.erro ? 'erro' : '', textContent: a.erro || (a.lido ? ha(a.lido) : 'Lendo pela primeira vez') })), b);
   }));
   $('ag-agora').hidden = !agendas.length;
 }
@@ -259,6 +342,7 @@ function ligarFeed({ caminho }) {
 $('abrir-agendas').onclick = async () => {
   $('ag-trazer').open = !agendas.length; $('ag-erro').textContent = ''; listarAgendas(); $('d-agendas').showModal(); $('d-agendas').scrollTop = 0;
   $('feed-copiar').textContent = 'Copiar o link'; $('feed-trocar').textContent = 'Trocar o link'; delete $('feed-trocar').dataset.certeza;
+  verLembretes(); verBackup();
   try { ligarFeed(await api('feed')); } catch {}
 };
 $('f-agenda').onsubmit = e => {
@@ -279,6 +363,45 @@ $('feed-trocar').onclick = async e => {
 };
 $('ag-agora').onclick = async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Atualizando…'; await carregar(true); b.disabled = false; b.textContent = 'Atualizar agora'; };
 $('sair').onclick = async () => { try { await api('sair', 'POST'); mostrarPorta(true); } catch (e) { $('d-agendas').close(); avisar(e.message); } };
+
+/* ---- lembretes ---- */
+const temPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const ehApple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let chavePush;
+const inscricao = async () => temPush ? (await (await navigator.serviceWorker.register('/sw.js')).pushManager.getSubscription()) : null;
+async function verLembretes() {
+  $('lem-erro').textContent = '';
+  try { const d = await api('lembretes'); chavePush = d.chave; $('lem-minutos').value = d.minutos; } catch (e) { $('lem-erro').textContent = e.message; }
+  const s = temPush && await inscricao().catch(() => null), negado = temPush && Notification.permission === 'denied';
+  $('lem-iphone').hidden = temPush || !ehApple; $('lem-ligar').hidden = !temPush || !!s || negado; $('lem-teste').hidden = $('lem-desligar').hidden = !s;
+  $('lem-texto').textContent = s ? 'Ligados neste aparelho.' : negado ? 'Os avisos estão bloqueados. Libere as notificações do Hub nos ajustes do aparelho.' : temPush ? 'Receba um aviso antes de cada evento, inclusive os do Google.' : ehApple ? 'No iPhone e no iPad, os avisos só funcionam pelo ícone na Tela de Início:' : 'Este navegador não aceita avisos. Tente pelo Chrome, Edge ou Safari.';
+}
+$('lem-ligar').onclick = e => enviar(e.currentTarget, $('lem-erro'), async () => {
+  if (await Notification.requestPermission() !== 'granted') { await verLembretes(); throw new Error('Sem a sua permissão, o aparelho não mostra os avisos.'); }
+  await inscricao(); const r = await navigator.serviceWorker.ready;
+  const cru = atob(chavePush.replaceAll('-', '+').replaceAll('_', '/'));
+  let s; try { s = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(cru, c => c.charCodeAt(0)) }); } catch { throw new Error('O navegador não conseguiu ligar os avisos. Feche, abra de novo e tente outra vez.'); }
+  try { await api('aparelhos', 'POST', s.toJSON()); } catch (x) { await s.unsubscribe(); throw x; }
+  await verLembretes();
+});
+$('lem-teste').onclick = e => { const b = e.currentTarget; enviar(b, $('lem-erro'), async () => { await api('aparelhos/teste', 'POST', { endpoint: (await inscricao())?.endpoint }); b.textContent = 'Teste enviado'; setTimeout(() => { b.textContent = 'Enviar um teste'; }, 4000); }); };
+$('lem-desligar').onclick = e => enviar(e.currentTarget, $('lem-erro'), async () => { const s = await inscricao(); if (s) { await api('aparelhos', 'DELETE', { endpoint: s.endpoint }); await s.unsubscribe(); } await verLembretes(); });
+$('lem-minutos').onchange = async e => { try { await api('lembretes', 'PUT', { minutos: +e.target.value }); $('lem-erro').textContent = ''; } catch (x) { $('lem-erro').textContent = x.message; } };
+
+/* ---- senha e backup ---- */
+$('f-senha').onsubmit = e => {
+  e.preventDefault(); const b = e.target.querySelector('.forte');
+  enviar(b, $('s-erro'), async () => { await api('senha', 'POST', { atual: $('s-atual').value, nova: $('s-nova').value }); e.target.reset(); b.textContent = 'Senha trocada'; setTimeout(() => { b.textContent = 'Trocar senha'; }, 4000); });
+};
+async function verBackup() {
+  const q = s => new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(s * 1000));
+  try {
+    const d = await api('backup');
+    $('bk-local').textContent = d.local ? `Última cópia na VPS: ${q(d.local)}. Uma por dia, guardadas por 14 dias.` : 'A primeira cópia sai em instantes.';
+    $('bk-fora').textContent = !d.temDestino ? 'Cópia fora da VPS: ainda não configurada.' : d.erro ? `A última cópia para a Azure falhou (${d.erro}). Ela é refeita a cada hora.` : `Última cópia na Azure: ${q(d.fora)}.`;
+    $('bk-fora').className = d.erro ? 'erro' : '';
+  } catch (e) { $('bk-local').textContent = e.message; }
+}
 
 /* ---- manter em dia ---- */
 function conferir() {

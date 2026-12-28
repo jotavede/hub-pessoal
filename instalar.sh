@@ -16,6 +16,8 @@ voltar(){
   (cd "$HUB" && docker compose down) >/dev/null 2>&1
   if [ -n "$ANTIGO" ]; then rm -rf "$HUB"; cp -a "$ANTIGO" "$HUB"; (cd "$HUB" && docker compose up -d) >/dev/null 2>&1; fi
 }
+# cópia do banco antes de atualizar (fica no volume de dados, como antes-de-atualizar.db)
+[ -d "$HUB/app" ] && (cd "$HUB" && docker compose exec -T app python -c "import sqlite3; d=sqlite3.connect('/data/antes-de-atualizar.db'); sqlite3.connect('/data/hub.db').backup(d)") >/dev/null 2>&1
 [ -d "$HUB" ] && (cd "$HUB" && docker compose down 2>&1 | tail -3)
 mkdir -p "$HUB"; rm -rf "$HUB/app" "$HUB/caddy"
 cp -a "$AQUI/app" "$AQUI/caddy" "$AQUI/docker-compose.yml" "$HUB/"

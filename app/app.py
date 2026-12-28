@@ -1,12 +1,15 @@
 """Hub pessoal: calendário com login, leitura de agendas iCal e feed para o celular."""
-import hashlib, hmac, ipaddress, os, re, secrets, socket, sqlite3, sys, threading, time, urllib.request
+import base64, gzip, hashlib, hmac, ipaddress, json, os, re, secrets, socket, sqlite3, sys, threading, time, urllib.request
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 import icalendar
 import recurring_ical_events
+from cryptography.hazmat.primitives import serialization
 from flask import Flask, Response, abort, g, jsonify, request, send_from_directory
+from py_vapid import Vapid02
+from pywebpush import WebPushException, webpush
 from werkzeug.security import check_password_hash, generate_password_hash
 
 DADOS = os.environ.get("HUB_DATA", "/data")
@@ -18,6 +21,11 @@ VALIDADE_CACHE = 300                                # segundos entre leituras de
 TAMANHO_MAX = 15 * 1024 * 1024
 CORES = {"azul", "ambar", "rosa", "violeta", "verde"}
 REPETE = {"", "DAILY", "WEEKLY", "MONTHLY", "YEARLY"}
+
+FOCO_MAX = 3
+AVISO_MIN = {0, 5, 10, 15, 30, 60}                  # antecedências possíveis do lembrete
+BACKUPS_LOCAIS = 14
+SERVICOS_PUSH = ("push.apple.com", "fcm.googleapis.com", "push.services.mozilla.com", "notify.windows.com")
 
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
@@ -40,6 +48,9 @@ def criar_banco():
           inicio TEXT, fim TEXT, repete TEXT, local TEXT, notas TEXT, alterado TEXT);
         CREATE TABLE IF NOT EXISTS agendas(id TEXT PRIMARY KEY, nome TEXT, url TEXT, cor TEXT,
           ics BLOB, lido REAL, tentado REAL, erro TEXT);
+        CREATE TABLE IF NOT EXISTS tarefas(id TEXT PRIMARY KEY, titulo TEXT, foco TEXT, feita TEXT, criada REAL);
+        CREATE TABLE IF NOT EXISTS aparelhos(endpoint TEXT PRIMARY KEY, dados TEXT, criado REAL);
+        CREATE TABLE IF NOT EXISTS avisados(chave TEXT PRIMARY KEY, quando REAL);
         """)
         c.execute("INSERT OR IGNORE INTO config VALUES('feed', ?)", (secrets.token_urlsafe(24),))
 
@@ -57,8 +68,8 @@ def fechar(_):
         c.close()
 
 
-def config(chave):
-    r = db().execute("SELECT valor FROM config WHERE chave=?", (chave,)).fetchone()
+def config(chave, c=None):
+    r = (c or db()).execute("SELECT valor FROM config WHERE chave=?", (chave,)).fetchone()
     return r and r["valor"]
 
 
@@ -183,6 +194,23 @@ def sair():
     return r
 
 
+@app.post("/api/senha")
+def trocar_senha():
+    if bloqueado():
+        return erro("Muitas tentativas. Espere 15 minutos e tente de novo.", 429)
+    d = corpo()
+    if not check_password_hash(config("senha"), str(d.get("atual", ""))):
+        falhou()
+        return erro("A senha atual está incorreta.", 403)
+    nova = str(d.get("nova", ""))
+    if len(nova) < 10:
+        return erro("Use pelo menos 10 caracteres na senha nova.")
+    gravar(db(), "senha", generate_password_hash(nova))
+    db().execute("DELETE FROM sessoes WHERE hash<>?", (resumo(request.cookies.get(COOKIE, "")),))
+    db().commit()
+    return jsonify(ok=True)
+
+
 # ---------- leitura de agendas externas ----------
 class Falha(Exception):
     pass
@@ -240,14 +268,14 @@ def atualizar(id_, url):
         c.close()
 
 
-def atualizar_velhas(forcar=False):
+def atualizar_velhas(c, forcar=False):
     limite = time.time() - (0 if forcar else VALIDADE_CACHE)
-    velhas = db().execute("SELECT id,url FROM agendas WHERE COALESCE(tentado,0)<?", (limite,)).fetchall()
+    velhas = c.execute("SELECT id,url FROM agendas WHERE COALESCE(tentado,0)<?", (limite,)).fetchall()
     fios = []
     for a in velhas:
-        db().execute("UPDATE agendas SET tentado=? WHERE id=?", (time.time(), a["id"]))
+        c.execute("UPDATE agendas SET tentado=? WHERE id=?", (time.time(), a["id"]))
         fios.append(threading.Thread(target=atualizar, args=(a["id"], a["url"]), daemon=True))
-    db().commit()
+    c.commit()
     for f in fios:
         f.start()
     if forcar:
@@ -255,13 +283,14 @@ def atualizar_velhas(forcar=False):
             f.join(20)
 
 
+expansao = threading.Lock()
 lidos = {}   # id -> (lido, calendário já interpretado)
 
 
-def calendario_da(a):
+def calendario_da(a, c):
     guardado = lidos.get(a["id"])
     if not guardado or guardado[0] != a["lido"]:
-        ics = db().execute("SELECT ics FROM agendas WHERE id=?", (a["id"],)).fetchone()["ics"]
+        ics = c.execute("SELECT ics FROM agendas WHERE id=?", (a["id"],)).fetchone()["ics"]
         guardado = lidos[a["id"]] = (a["lido"], icalendar.Calendar.from_ical(ics))
     return guardado[1]
 
@@ -324,6 +353,33 @@ def expandir(cal, de, ate, agenda, cor):
     return saida
 
 
+def juntar(c, de, ate):
+    """Eventos do site e das agendas conectadas, em ordem."""
+    with expansao:
+        return _juntar(c, de, ate)
+
+
+def _juntar(c, de, ate):
+    proprios = c.execute("SELECT * FROM eventos").fetchall()
+    evs = expandir(montar_ics(proprios), de, ate, "hub", "verde")
+    series = {l["id"]: l for l in proprios}
+    for e in evs:                                       # dados da série, para editar
+        l = series[e["id"]]
+        e["repete"], e["serie"] = l["repete"], dict(inicio=l["inicio"], fim=l["fim"])
+    agendas = []
+    for a in c.execute("SELECT id,nome,cor,lido,erro FROM agendas ORDER BY rowid").fetchall():
+        problema = a["erro"]
+        if a["lido"]:
+            try:
+                evs += expandir(calendario_da(a, c), de, ate, a["id"], a["cor"])
+            except Exception:
+                app.logger.exception("agenda %s", a["id"])
+                problema = "Não consegui interpretar essa agenda."
+        agendas.append(dict(id=a["id"], nome=a["nome"], cor=a["cor"], lido=a["lido"], erro=problema))
+    evs.sort(key=lambda e: (e["inicio"][:10], not e["diaInteiro"], e["inicio"], e["titulo"]))
+    return evs, agendas
+
+
 @app.get("/api/eventos")
 def listar():
     try:
@@ -332,24 +388,8 @@ def listar():
         return erro("Período inválido.")
     if not 0 < (ate - de).days <= 100:
         return erro("Período inválido.")
-    atualizar_velhas(request.args.get("agora") == "1")
-    proprios = db().execute("SELECT * FROM eventos").fetchall()
-    evs = expandir(montar_ics(proprios), de, ate, "hub", "verde")
-    series = {l["id"]: l for l in proprios}
-    for e in evs:                                       # dados da série, para editar
-        l = series[e["id"]]
-        e["repete"], e["serie"] = l["repete"], dict(inicio=l["inicio"], fim=l["fim"])
-    agendas = []
-    for a in db().execute("SELECT id,nome,cor,lido,erro FROM agendas ORDER BY rowid").fetchall():
-        problema = a["erro"]
-        if a["lido"]:
-            try:
-                evs += expandir(calendario_da(a), de, ate, a["id"], a["cor"])
-            except Exception:
-                app.logger.exception("agenda %s", a["id"])
-                problema = "Não consegui interpretar essa agenda."
-        agendas.append(dict(id=a["id"], nome=a["nome"], cor=a["cor"], lido=a["lido"], erro=problema))
-    evs.sort(key=lambda e: (e["inicio"][:10], not e["diaInteiro"], e["inicio"], e["titulo"]))
+    atualizar_velhas(db(), request.args.get("agora") == "1")
+    evs, agendas = juntar(db(), de, ate)
     return jsonify(eventos=evs, agendas=agendas)
 
 
@@ -402,6 +442,289 @@ def apagar(id_):
     db().execute("DELETE FROM eventos WHERE id=?", (id_,))
     db().commit()
     return jsonify(ok=True)
+
+
+# ---------- tarefas e painel ----------
+def hoje():
+    return datetime.now(FUSO).date().isoformat()
+
+
+@app.get("/api/painel")
+def painel():
+    d = date.fromisoformat(hoje())
+    evs, _ = juntar(db(), d, d + timedelta(days=8))
+    ts = db().execute("SELECT id,titulo,foco,feita FROM tarefas WHERE feita IS NULL OR feita=? ORDER BY criada", (hoje(),))
+    return jsonify(eventos=evs, tarefas=[dict(id=t["id"], titulo=t["titulo"], foco=t["foco"] == hoje(),
+                                              feita=bool(t["feita"])) for t in ts])
+
+
+def em_foco():
+    return db().execute("SELECT COUNT(*) FROM tarefas WHERE foco=? AND feita IS NULL", (hoje(),)).fetchone()[0]
+
+
+def titulo_tarefa(d):
+    t = str(d.get("titulo", "")).strip()[:300]
+    if not t:
+        raise Falha("Escreva a tarefa.")
+    return t
+
+
+@app.post("/api/tarefas")
+def criar_tarefa():
+    t, id_, foco = titulo_tarefa(corpo()), secrets.token_hex(12), em_foco() < FOCO_MAX
+    db().execute("INSERT INTO tarefas VALUES(?,?,?,NULL,?)", (id_, t, hoje() if foco else None, time.time()))
+    db().commit()
+    return jsonify(id=id_, foco=foco), 201
+
+
+@app.put("/api/tarefas/<id_>")
+def editar_tarefa(id_):
+    d = corpo()
+    t = db().execute("SELECT * FROM tarefas WHERE id=?", (id_,)).fetchone()
+    if not t:
+        return erro("Essa tarefa não existe mais.", 404)
+    titulo = titulo_tarefa(d) if "titulo" in d else t["titulo"]
+    foco, feita = t["foco"], t["feita"]
+    if "feita" in d:
+        feita = hoje() if d["feita"] else None
+        if not d["feita"] and foco == hoje() and em_foco() >= FOCO_MAX:
+            foco = None                                 # reaberta, mas os destaques já estão cheios
+    if "foco" in d:
+        if d["foco"] and foco != hoje() and em_foco() >= FOCO_MAX:
+            raise Falha("Você já tem 3 em destaque. Conclua uma ou tire o destaque dela.")
+        foco = hoje() if d["foco"] else None
+    db().execute("UPDATE tarefas SET titulo=?,foco=?,feita=? WHERE id=?", (titulo, foco, feita, id_))
+    db().commit()
+    return jsonify(ok=True)
+
+
+@app.delete("/api/tarefas/<id_>")
+def apagar_tarefa(id_):
+    db().execute("DELETE FROM tarefas WHERE id=?", (id_,))
+    db().commit()
+    return jsonify(ok=True)
+
+
+# ---------- lembretes no aparelho ----------
+def chave_push(c):
+    """Par de chaves que identifica este site para a Apple e o Google. Criado uma vez."""
+    pem = config("vapid", c)
+    if pem:
+        return Vapid02.from_pem(pem.encode())
+    v = Vapid02()
+    v.generate_keys()
+    gravar(c, "vapid", v.private_pem().decode())
+    c.commit()
+    return v
+
+
+@app.get("/api/lembretes")
+def ver_lembretes():
+    pub = chave_push(db()).public_key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    return jsonify(chave=base64.urlsafe_b64encode(pub).rstrip(b"=").decode(), minutos=int(config("minutos") or 10),
+                   aparelhos=db().execute("SELECT COUNT(*) FROM aparelhos").fetchone()[0])
+
+
+@app.put("/api/lembretes")
+def mudar_lembretes():
+    m = corpo().get("minutos")
+    if m not in AVISO_MIN:
+        return erro("Tempo inválido.")
+    gravar(db(), "minutos", str(m))
+    db().commit()
+    return jsonify(ok=True)
+
+
+@app.post("/api/aparelhos")
+def ligar_aparelho():
+    d = corpo()
+    fim, k = str(d.get("endpoint", "")), d.get("keys")
+    p = urlsplit(fim)
+    if p.scheme != "https" or p.port not in (None, 443) or not any(
+            (p.hostname or "") == s or (p.hostname or "").endswith("." + s) for s in SERVICOS_PUSH):
+        return erro("Este navegador usa um serviço de avisos que não conheço.")
+    if not isinstance(k, dict) or not all(isinstance(k.get(x), str) for x in ("p256dh", "auth")):
+        return erro("O navegador não enviou os dados do aviso. Tente de novo.")
+    dados = json.dumps(dict(endpoint=fim, keys=dict(p256dh=k["p256dh"], auth=k["auth"])))
+    gravar(db(), "site", "https://" + request.host)
+    db().execute("INSERT OR REPLACE INTO aparelhos VALUES(?,?,?)", (fim, dados, time.time()))
+    db().commit()
+    return jsonify(ok=True), 201
+
+
+@app.delete("/api/aparelhos")
+def desligar_aparelho():
+    db().execute("DELETE FROM aparelhos WHERE endpoint=?", (str(corpo().get("endpoint", "")),))
+    db().commit()
+    return jsonify(ok=True)
+
+
+@app.post("/api/aparelhos/teste")
+def testar_aparelho():
+    fim = str(corpo().get("endpoint", ""))
+    if not avisar(db(), "Lembretes ligados", "É assim que eles vão aparecer.", so=fim):
+        return erro("O aviso não saiu. Desative e ative os lembretes de novo.", 502)
+    return jsonify(ok=True)
+
+
+def avisar(c, titulo, texto, so=None):
+    """Envia para os aparelhos e devolve quantos receberam."""
+    chave, certos = chave_push(c), 0
+    for a in c.execute("SELECT endpoint,dados FROM aparelhos").fetchall():
+        if so is not None and a["endpoint"] != so:
+            continue
+        try:
+            webpush(json.loads(a["dados"]), json.dumps(dict(titulo=titulo, texto=texto)), vapid_private_key=chave,
+                    vapid_claims={"sub": config("site", c)}, ttl=3600, headers={"Urgency": "high"}, timeout=10)
+            certos += 1
+        except WebPushException as e:
+            status = getattr(e.response, "status_code", None)
+            app.logger.warning("aviso recusado: %s", status)
+            if status in (404, 410):                    # o aparelho desativou
+                c.execute("DELETE FROM aparelhos WHERE endpoint=?", (a["endpoint"],))
+                c.commit()
+        except Exception as e:
+            app.logger.warning("aviso falhou: %s", type(e).__name__)
+    return certos
+
+
+def a_avisar(evs, agora, minutos):
+    """Lembretes que devem sair agora: lista de (chave, título, texto)."""
+    saida, inteiros = [], []
+    for e in evs:
+        if e["diaInteiro"]:
+            if e["inicio"] == agora.date().isoformat():
+                inteiros.append(e["titulo"])
+            continue
+        ini = datetime.fromisoformat(e["inicio"])
+        falta = (ini - agora).total_seconds() / 60
+        if -2 < falta <= minutos:
+            n = int(-(-falta // 1))
+            quando = "Agora" if n <= 0 else f"Em {n} min" if n < 60 else "Em 1 hora"
+            saida.append((f"{e['agenda']}|{e['titulo']}|{e['inicio']}", e["titulo"],
+                          f"{quando}, às {e['inicio'][11:]}" + (f". {e['local']}" if e["local"] else "")))
+    if inteiros and 8 <= agora.hour < 12:
+        saida.append(("dia|" + agora.date().isoformat(), "Hoje", ", ".join(inteiros)))
+    return saida
+
+
+def lembrar(c, evs, agora):
+    for chave, titulo, texto in a_avisar(evs, agora, int(config("minutos", c) or 10)):
+        if c.execute("SELECT 1 FROM avisados WHERE chave=?", (chave,)).fetchone():
+            continue
+        if avisar(c, titulo[:120], texto[:300]):        # se nenhum recebeu, tenta de novo na próxima volta
+            c.execute("INSERT OR IGNORE INTO avisados VALUES(?,?)", (chave, time.time()))
+            c.commit()
+
+
+# ---------- backup ----------
+def pasta_backup():
+    p = os.path.join(DADOS, "backups")
+    os.makedirs(p, exist_ok=True)
+    return p
+
+
+def copia(c):
+    """Cópia compacta do banco, sem sessões nem o que dá para baixar de novo."""
+    tmp = os.path.join(pasta_backup(), f"tmp-{secrets.token_hex(4)}.db")
+    try:
+        d = sqlite3.connect(tmp)
+        c.backup(d)
+        d.executescript("DELETE FROM sessoes; DELETE FROM avisados; UPDATE agendas SET ics=NULL,lido=NULL,tentado=NULL;")
+        d.execute("PRAGMA journal_mode=DELETE")
+        d.execute("VACUUM")
+        d.close()
+        with open(tmp, "rb") as f:
+            return gzip.compress(f.read())
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def fazer_backup(c):
+    """Guarda na VPS e, se houver destino, também no armazenamento da Azure."""
+    dados, nome = copia(c), datetime.now(FUSO).strftime("hub-%Y%m%d-%H%M%S.db.gz")
+    pasta = pasta_backup()
+    with open(os.path.join(pasta, nome), "wb") as f:
+        f.write(dados)
+    for n in os.listdir(pasta):                         # um por dia, para uma falha não apagar o histórico
+        if n.startswith(nome[:12]) and n != nome:
+            os.remove(os.path.join(pasta, n))
+    for velho in sorted(n for n in os.listdir(pasta) if n.startswith("hub-"))[:-BACKUPS_LOCAIS]:
+        os.remove(os.path.join(pasta, velho))
+    gravar(c, "backup_local", str(time.time()))
+    destino = config("backup_destino", c)
+    if destino:
+        base, sas = destino.split("?", 1)
+        try:
+            req = urllib.request.Request(f"{base}/{nome}?{sas}", data=dados, method="PUT", headers={
+                "x-ms-blob-type": "BlockBlob", "Content-Type": "application/gzip"})
+            urllib.request.urlopen(req, timeout=60).close()
+            gravar(c, "backup_fora", str(time.time()))
+            gravar(c, "backup_erro", "")
+        except Exception as e:                          # nunca registra a URL: ela é secreta
+            gravar(c, "backup_erro", f"erro {getattr(e, 'code', type(e).__name__)}")
+    c.commit()
+
+
+@app.get("/api/backup")
+def ver_backup():
+    num = lambda k: float(config(k) or 0) or None
+    return jsonify(local=num("backup_local"), fora=num("backup_fora"),
+                   temDestino=bool(config("backup_destino")), erro=config("backup_erro") or None)
+
+
+@app.get("/api/backup/arquivo")
+def baixar_backup():
+    return Response(copia(db()), mimetype="application/gzip", headers={
+        "Content-Disposition": f'attachment; filename="hub-{hoje()}.db.gz"'})
+
+
+def restaurar(arquivo):
+    with open(arquivo, "rb") as f:
+        dados = gzip.decompress(f.read())
+    tmp = os.path.join(pasta_backup(), "tmp-restaurar.db")
+    with open(tmp, "wb") as f:
+        f.write(dados)
+    try:
+        o = sqlite3.connect(tmp)
+        if o.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise SystemExit("ERRO: o arquivo está danificado. Nada foi mudado.")
+        o.execute("SELECT 1 FROM eventos LIMIT 1")
+        with conectar() as c:
+            with open(os.path.join(pasta_backup(), f"antes-de-restaurar-{int(time.time())}.db.gz"), "wb") as f:
+                f.write(copia(c))
+            o.backup(c)
+        o.close()
+    finally:
+        os.remove(tmp)
+    criar_banco()
+
+
+# ---------- trabalho de fundo ----------
+def rotina():
+    c, evs, versao, calculado = conectar(), [], None, 0
+    while True:
+        try:
+            agora = datetime.now(FUSO).replace(tzinfo=None)
+            tem = c.execute("SELECT 1 FROM aparelhos").fetchone()
+            if tem:
+                atualizar_velhas(c)
+                v = c.execute("PRAGMA data_version").fetchone()[0]
+                if v != versao or time.time() - calculado > VALIDADE_CACHE:
+                    evs, _ = juntar(c, agora.date(), agora.date() + timedelta(days=2))
+                    versao, calculado = v, time.time()
+                lembrar(c, evs, agora)
+                c.execute("DELETE FROM avisados WHERE quando<?", (time.time() - 3 * 86400,))
+                c.commit()
+            ultimo = float(config("backup_local", c) or 0)
+            espera = 3600 if config("backup_erro", c) else 86400
+            if time.time() - ultimo > espera:
+                fazer_backup(c)
+        except Exception:
+            app.logger.exception("rotina")
+            c.rollback()
+        time.sleep(20)
 
 
 # ---------- agendas e feed ----------
@@ -485,6 +808,19 @@ if __name__ == "__main__":
     elif sys.argv[1:] == ["tem-senha"]:
         with conectar() as c:
             sys.exit(0 if c.execute("SELECT 1 FROM config WHERE chave='senha'").fetchone() else 1)
+    elif sys.argv[1:2] == ["destino-backup"]:           # endereço secreto, em base64
+        destino = base64.b64decode(sys.argv[2]).decode().strip()
+        if not re.fullmatch(r"https://[a-z0-9]+\.blob\.core\.windows\.net/[a-z0-9-]+\?\S+", destino):
+            sys.exit("ERRO: destino inválido.")
+        with conectar() as c:
+            gravar(c, "backup_destino", destino)
+            fazer_backup(c)
+            falha_ = config("backup_erro", c)
+        sys.exit(f"ERRO: a cópia não chegou ao destino ({falha_})." if falha_ else print("OK: primeiro backup enviado."))
+    elif sys.argv[1:2] == ["restaurar"]:
+        restaurar(sys.argv[2])
+        print("OK: backup restaurado. Reinicie o app.")
     else:
         from waitress import serve
+        threading.Thread(target=rotina, daemon=True).start()
         serve(app, host="0.0.0.0", port=int(os.environ.get("PORT", 8000)), threads=8)

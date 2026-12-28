@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Para usar no Azure Cloud Shell: cria um armazenamento privado e liga a cópia diária do hub.
+# Rodar de novo reaproveita o mesmo armazenamento e renova o acesso.
+set -euo pipefail
+G=minha-vps V=vps-joao
+echo "1/3 Preparando o armazenamento (alguns minutos na primeira vez)"
+CONTA="$(az storage account list -g $G --query "[?tags.uso=='hub-backup'].name | [0]" -o tsv)"
+if [ -z "$CONTA" ]; then
+  az provider register -n Microsoft.Storage --wait
+  CONTA="hubbackup$(od -An -N5 -tx1 /dev/urandom | tr -d ' \n')"
+  az storage account create -g $G -n "$CONTA" -l "$(az vm show -g $G -n $V --query location -o tsv)" --sku Standard_LRS \
+    --https-only true --min-tls-version TLS1_2 --allow-blob-public-access false --tags uso=hub-backup -o none
+fi
+CHAVE="$(az storage account keys list -g $G -n "$CONTA" --query "[0].value" -o tsv)"
+az storage container create -n hub --account-name "$CONTA" --account-key "$CHAVE" -o none
+az storage account management-policy create -g $G --account-name "$CONTA" -o none --policy \
+  '{"rules":[{"enabled":true,"name":"apagar-antigos","type":"Lifecycle","definition":{"actions":{"baseBlob":{"delete":{"daysAfterModificationGreaterThan":90}}},"filters":{"blobTypes":["blockBlob"],"prefixMatch":["hub/"]}}}]}'
+echo "2/3 Criando um acesso que só deixa a VPS acrescentar cópias"
+SAS="$(az storage container generate-sas -n hub --account-name "$CONTA" --account-key "$CHAVE" --permissions c --https-only \
+  --expiry "$(date -u -d '+3 years' +%Y-%m-%dT%H:%MZ)" -o tsv)"
+DESTINO="$(printf 'https://%s.blob.core.windows.net/hub?%s' "$CONTA" "$SAS" | base64 -w0)"
+echo "3/3 Enviando a primeira cópia"
+az vm run-command invoke -g $G -n $V --command-id RunShellScript --query "value[0].message" -o tsv \
+  --scripts "cd /home/joao/hub && docker compose exec -T app python app.py destino-backup '$DESTINO'"

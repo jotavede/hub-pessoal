@@ -42,14 +42,15 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--destaque);margin:
 
 /* hub: base = celular */
 #hub{display:flex;flex-direction:column;min-height:100dvh;
-  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 header{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px 8px;margin-bottom:12px}
-#mes{font:600 clamp(26px,8vw,34px)/1 Mono,monospace;letter-spacing:-.04em;text-shadow:0 0 12px #000,0 0 4px #000}
+#mes{font:600 clamp(18px,6.4vw,30px)/1 Mono,monospace;letter-spacing:-.04em;text-shadow:0 0 12px #000,0 0 4px #000}
 #mes span{color:var(--apagado);font-weight:400}
 nav{display:flex;gap:6px;grid-column:1/-1;grid-row:2}
 nav #hoje{flex:1}
-#novo{position:fixed;z-index:2;right:max(16px,env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));min-height:54px;padding:0 20px;box-shadow:0 0 0 5px #000}
-#aviso{background:var(--solido);border:1px solid var(--linha);border-radius:6px;padding:10px 14px;margin-bottom:12px}
+.acoes{display:flex;gap:6px}
+#novo{width:44px;padding:0}#novo span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#aviso{position:fixed;z-index:3;left:12px;right:12px;bottom:calc(20px + env(safe-area-inset-bottom));max-width:480px;margin:0 auto;background:var(--texto);color:#000;border-radius:6px;padding:12px 16px;font-weight:500}
 .colunas{display:grid;gap:12px;flex:1;align-content:start}
 #calendario{background:var(--painel);border:1px solid var(--linha);border-radius:10px;overflow:hidden;touch-action:pan-y}
 #semana,.linha{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
@@ -106,8 +107,8 @@ fieldset{border:0;padding:0}
   header{grid-template-columns:1fr auto auto;gap:16px;margin-bottom:20px}
   #mes{font-size:44px}
   nav{grid-column:auto;grid-row:auto}nav #hoje{flex:none}
-  .acoes{display:flex;gap:8px}
-  #novo{position:static;min-height:44px;padding:0 16px;box-shadow:none}
+  .acoes{gap:8px}
+  #novo{width:auto;padding:0 16px}#novo span{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
   .colunas{gap:16px}
   .d{align-items:stretch;min-height:104px;padding:6px;justify-content:flex-start}
   .d+.d{border-left:1px solid var(--linha)}
@@ -126,11 +127,6 @@ fieldset{border:0;padding:0}
   #calendario{display:flex;flex-direction:column}
   #grade{flex:1;display:grid;grid-auto-rows:minmax(92px,1fr)}
   .d{min-height:0}
-}
-@media(min-width:1000px) and (min-height:640px){
-  #hub{height:100dvh}
-  .colunas{min-height:0;grid-template-rows:minmax(0,1fr)}
-  #calendario,#dia{min-height:0;overflow:auto}
 }
 @media(min-width:1500px){#hub{padding:32px 40px}#mes{font-size:56px}.tiras span{font-size:14px}}
 @media(prefers-reduced-motion:no-preference){
@@ -154,9 +150,59 @@ select{background:#000 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
 @media(min-width:1000px){#abrir-cor{width:auto;padding:0 16px}#abrir-cor span{display:inline}#d-cor{margin:88px 24px auto auto;width:380px}}
 header button{white-space:nowrap}
 @media(min-width:700px) and (max-width:999px){#mes{font-size:clamp(23px,3.5vw,34px)}header button:not(.icone){padding:0 12px}}
-@media(max-width:359px){#cores button{font-size:12.5px}#mes{font-size:22px;white-space:nowrap}}
+@media(max-width:359px){#cores button{font-size:12.5px}#mes{font-size:18px;white-space:nowrap}}
 /* cursor: seta, mãozinha no que é clicável, barra de texto nos campos */
 body:active{cursor:var(--seta-clique)}
 button,a,summary,select,label:has(input),#cor-livre,input[type=checkbox],input[type=radio]{cursor:var(--mao)!important}
 :is(button,a,summary,select,label:has(input),#cor-livre,input[type=checkbox],input[type=radio]):active{cursor:var(--mao-clique)!important}
 button:disabled{cursor:not-allowed!important}
+
+/* agora, adição rápida e tarefas */
+#agora{display:grid;gap:12px;margin-bottom:12px}
+#agora-lista,#f-rapida,#tarefas{background:var(--painel);border:1px solid var(--linha);border-radius:10px;padding:16px;min-width:0}
+#agora-lista{display:grid;gap:14px;align-content:center;min-height:92px}
+.momento{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;justify-content:stretch;align-items:baseline;text-align:left;min-height:0;padding:0 0 0 14px;border:0;border-left:4px solid var(--c);border-radius:0;background:none}
+.momento small,.momento span:not(.barra),.inteiros{font-size:14px;line-height:1.35;color:var(--apagado);font-weight:400}
+.momento b{grid-column:2;grid-row:1}
+.momento strong{grid-column:1/-1}
+.momento strong{font-size:20px;line-height:1.2;font-weight:600;overflow-wrap:anywhere}
+.momento b{font:600 20px/1.2 Mono,monospace;letter-spacing:-.03em;white-space:nowrap}
+.momento span:not(.barra){grid-column:1/-1}.momento span:empty:not(.barra){display:none}
+.barra{grid-column:1/-1;height:6px;border-radius:3px;background:var(--linha);margin-top:8px;overflow:hidden}
+.barra i{display:block;height:100%;background:var(--c)}
+.livre strong{display:block;font-size:20px;font-weight:600}.livre{color:var(--apagado)}.livre strong{color:var(--texto)}
+#f-rapida label{margin-top:0}
+#f-rapida div{display:flex;gap:8px}#f-rapida input{flex:1}#f-rapida button{flex:none}
+#rapida-leitura{font-size:15px;margin-top:10px;min-height:22px}
+#rapida::placeholder{color:#8a9190}
+#tarefas h2{font-size:21px;margin-bottom:4px}
+#tarefas li{display:flex;align-items:center;gap:2px}
+#tarefas li label{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:48px;margin:0;color:var(--texto);font-size:16px;overflow-wrap:anywhere}
+#tarefas li label span{min-width:0}
+#tarefas li input{flex:none;width:24px;height:24px}
+#tarefas .icone{border:0;background:none;color:var(--apagado)}#tarefas .icone.perigo{color:var(--erro)}
+#tarefas .cheia svg{fill:var(--destaque);stroke:var(--destaque)}
+#tarefas .feita span{text-decoration:line-through;color:var(--apagado)}
+#tarefas .vazio{color:var(--apagado);min-height:44px}
+#tarefas details{border:0;padding:0}#tarefas summary{color:var(--apagado);font-size:15px;min-height:44px;font-weight:500}
+@media(min-width:700px){
+  #agora{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-bottom:16px}
+  #agora-lista,#f-rapida,#tarefas{padding:18px 24px}
+  #aviso{bottom:24px}
+}
+@media(min-width:1000px){
+  .colunas{grid-template-rows:auto minmax(0,1fr)}
+  #calendario{grid-column:1;grid-row:1/3}
+  #tarefas{grid-column:2;grid-row:1}#dia{grid-column:2;grid-row:2}
+  #agora{grid-template-columns:minmax(0,1fr) clamp(340px,33vw,520px)}
+  #agora-lista:has(.momento+.momento),#agora-lista:has(.livre+.momento){grid-template-columns:1fr 1fr;align-items:start}
+  .inteiros{grid-column:1/-1}
+}
+@media(min-width:1000px) and (min-height:1000px){
+  #hub{height:100dvh}
+  .colunas{min-height:0}
+  #calendario,#dia{min-height:0;overflow:auto}
+  #tarefas{max-height:38vh;overflow:auto}
+}
+#f-rapida{align-content:center}
+#f-senha .forte{margin-top:16px}
