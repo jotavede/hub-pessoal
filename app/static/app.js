@@ -10,6 +10,27 @@ const maiuscula = s => s[0].toUpperCase() + s.slice(1);
 
 let hoje = iso(new Date()), dia = hoje, mes = hoje.slice(0, 7), eventos = [], agendas = [], pedido = 0, editando = null, hashCodigo = '', perto = [], tarefas = [];
 
+// ícones do pacote Pixelarticons (icones.svg); qualquer nome de lá funciona aqui
+function icone(nome) {
+  const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), u = document.createElementNS(ns, 'use');
+  s.setAttribute('class', 'ic'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', 'icones.svg#' + nome); s.append(u); return s;
+}
+const rotular = (b, txt) => { (b.querySelector('span') || b).textContent = txt; };
+// ícone pelo assunto, para reconhecer sem ler. Vale o primeiro que bater com o título
+const ASSUNTOS = [
+  ['cake', 'anivers[aá]rio|parab[eé]ns|\\bniver\\b'], ['test-tube', 'exame|vacina|laborat[oó]rio|sangue'],
+  ['heart', 'dentista|m[eé]dic[oa]|consulta|terapia|psic[oó]log|psiquiatr|rem[eé]dio|fisioterapia|cardiolog|hospital|sa[uú]de'],
+  ['notebook', '\\bprovas?\\b|\\btrabalhos?\\b|\\btcc\\b|estudar|estudo|exerc[ií]cio|semin[aá]rio|matr[ií]cula'], ['university', '\\baulas?\\b|faculdade|universidade|\\bfurb\\b|curso|professora?|orientador|escola|palestra'],
+  ['phone', 'ligar|telefonar|telefone|liga[cç][aã]o'], ['money', 'pagar|boleto|conta de|fatura|cart[aã]o|banco|imposto|aluguel|sal[aá]rio|\\bpix\\b'], ['shopping-cart', 'comprar|mercado|feira|farm[aá]cia|padaria|compras'],
+  ['mail', 'e-?mail|responder|carta|correio'], ['video', '\\bmeet\\b|zoom|\\bteams\\b|v[ií]deo|\\bcall\\b|online'],
+  ['users', 'reuni[aã]o|encontro|entrevista|daily|alinhamento|fam[ií]lia|amigos'], ['truck', 'entrega\\b|mudan[cç]a|encomenda'],
+  ['human-arms-up', 'academia|treino|corrida|futebol|v[oô]lei|nata[cç][aã]o|yoga|pilates|muscula[cç][aã]o|esporte|pedal'], ['dog', 'cachorro|gato|\\bpet\\b|veterin[aá]ri|ra[cç][aã]o|banho e tosa'],
+  ['coffee', 'caf[eé]|almo[cç]o|jantar|lanche|restaurante|churrasco|pizza|cozinhar|comida'], ['suitcase', 'viagem|viajar|\\bvoo\\b|aeroporto|hotel|f[eé]rias|passagem'], ['car', 'carro|oficina|\\bdetran\\b|gasolina|dirigir|estacionamento'],
+  ['party-popper', 'festa|show|balada|casamento|formatura|reveillon|ano novo|carnaval'], ['gift', 'natal|presente|p[aá]scoa'], ['clapperboard', 'cinema|filme|s[eé]rie|teatro'], ['gamepad', '\\bjogos?\\b|jogar|game'], ['music', 'm[uú]sica|viol[aã]o|ensaio|guitarra'],
+  ['scissors', 'cabelo|cabeleireir|barbeir|barba|unha|sal[aã]o'], ['trash', 'lixo'], ['home', 'casa|limpar|limpeza|lavar|roupa|lou[cç]a|arrumar|faxina'], ['code', 'c[oó]digo|programar|deploy|site|sistema|\\bbug\\b|projeto'], ['book-open', '\\bler\\b|leitura|livro|cap[ií]tulo'], ['briefcase', 'trabalhar|escrit[oó]rio|cliente|relat[oó]rio|plant[aã]o'],
+].map(([n, p]) => [n, new RegExp(`(?<!\\p{L})(?:${p})`, 'iu')]);   // só no começo da palavra: "obrigatório" não é gato
+const assunto = t => ASSUNTOS.find(([, p]) => p.test(t))?.[0];
+
 async function api(caminho, metodo = 'GET', corpo) {
   let r;
   try {
@@ -113,7 +134,8 @@ function quando(e, q) {
   return q === a ? `Desde ${e.inicio.slice(11)}` : q === b ? `Até ${e.fim.slice(11)}` : 'Dia todo';
 }
 function item(e, texto) {
-  const t = h('strong', { textContent: e.titulo }); if (e.local) t.append(h('small', { textContent: e.local }));
+  const t = h('strong', {}, h('span', {}, e.titulo)); if (e.local) t.append(h('small', {}, icone('map-pin'), h('span', {}, e.local)));
+  const nome = assunto(e.titulo); if (nome) t.prepend(icone(nome)); t.classList.toggle('com-ic', !!nome);
   const b = h('button', { type: 'button', onclick: () => e.agenda === 'hub' ? abrirEvento(e) : verEvento(e) }, h('time', { textContent: texto }), t);
   b.dataset.cor = e.cor; return h('li', {}, b);
 }
@@ -153,7 +175,7 @@ function falta(ms) {
 }
 function bloco(rotulo, e, tempo, linha, parte) {
   const b = h('button', { type: 'button', className: 'momento', onclick: () => e.agenda === 'hub' ? abrirEvento(e) : verEvento(e) },
-    h('small', { textContent: rotulo }), h('b', { textContent: tempo }), h('strong', { textContent: e.titulo }), h('span', { textContent: linha }));
+    h('small', {}, icone(assunto(e.titulo) || (rotulo === 'Agora' ? 'clock' : 'calendar')), rotulo), h('b', { textContent: tempo }), h('strong', { textContent: e.titulo }), h('span', { textContent: linha }));
   b.dataset.cor = e.cor;
   if (parte !== undefined) { const i = h('i'); i.style.width = `${Math.round(parte * 100)}%`; b.append(h('span', { className: 'barra' }, i)); }
   return b;
@@ -203,23 +225,21 @@ $('f-rapida').onsubmit = async e => {
 
 /* ---- tarefas ---- */
 async function mudarTarefa(id, d) { try { await api('tarefas/' + id, d ? 'PUT' : 'DELETE', d); } catch (e) { avisar(e.message); } await carregarPainel(); }
-const ESTRELA = 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z', LIXO = 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13';
-function icone(caminho) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', caminho); s.append(p); return s; }
 function linhaTarefa(t) {
   const c = h('input', { type: 'checkbox', checked: t.feita, onchange: () => mudarTarefa(t.id, { feita: c.checked }) });
-  const li = h('li', { className: t.feita ? 'feita' : '' }, h('label', {}, c, h('span', { textContent: t.titulo })));
+  const li = h('li', { className: t.feita ? 'feita' : '' }, h('label', {}, c, h('span', { textContent: t.titulo }), ...(assunto(t.titulo) ? [icone(assunto(t.titulo))] : [])));
   if (!t.feita) {
-    const e = h('button', { type: 'button', className: 'icone' + (t.foco ? ' cheia' : ''), onclick: () => mudarTarefa(t.id, { foco: !t.foco }) }, icone(ESTRELA));
+    const e = h('button', { type: 'button', className: 'icone' + (t.foco ? ' cheia' : ''), onclick: () => mudarTarefa(t.id, { foco: !t.foco }) }, icone('star'));
     e.setAttribute('aria-label', t.foco ? `Tirar de hoje: ${t.titulo}` : `Colocar em hoje: ${t.titulo}`); e.title = t.foco ? 'Tirar de hoje' : 'Colocar em hoje'; li.append(e);
   }
-  if (!t.foco || t.feita) { const x = h('button', { type: 'button', className: 'icone', title: 'Apagar', onclick: () => { if (x.dataset.certeza) return mudarTarefa(t.id); x.dataset.certeza = 1; x.classList.add('perigo'); avisar('Toque de novo na lixeira para apagar.'); } }, icone(LIXO)); x.setAttribute('aria-label', `Apagar: ${t.titulo}`); li.append(x); }
+  if (!t.foco || t.feita) { const x = h('button', { type: 'button', className: 'icone', title: 'Apagar', onclick: () => { if (x.dataset.certeza) return mudarTarefa(t.id); x.dataset.certeza = 1; x.classList.add('perigo'); avisar('Toque de novo na lixeira para apagar.'); } }, icone('trash')); x.setAttribute('aria-label', `Apagar: ${t.titulo}`); li.append(x); }
   return li;
 }
 let tinhaFoco = null;
 function desenharTarefas() {
   const foco = tarefas.filter(t => t.foco).sort((a, b) => a.feita - b.feita), resto = tarefas.filter(t => !t.foco).sort((a, b) => a.feita - b.feita), abertas = resto.filter(t => !t.feita).length;
   $('foco-lista').replaceChildren(...(foco.length ? foco.map(linhaTarefa) : [h('li', { className: 'vazio', textContent: abertas ? 'Escolha até 3 para hoje: toque na estrela.' : 'Nenhuma tarefa. Escreva uma no campo acima.' })]));
-  $('guardadas').hidden = !resto.length; $('guardadas').firstElementChild.textContent = abertas ? `Guardadas (${abertas})` : 'Concluídas hoje';
+  $('guardadas').hidden = !resto.length; $('guardadas').firstElementChild.querySelector('span').textContent = abertas ? `Guardadas (${abertas})` : 'Concluídas hoje';
   if (tinhaFoco !== !!foco.length) { tinhaFoco = !!foco.length; $('guardadas').open = !tinhaFoco; }
   $('guardadas-lista').replaceChildren(...resto.map(linhaTarefa));
 }
@@ -233,7 +253,7 @@ function verEvento(e) {
   $('ver-titulo').textContent = e.titulo;
   const a = e.inicio.slice(0, 10), b = ultimoDia(e);
   $('ver-quando').textContent = a === b ? `${maiuscula(longa(a))}, ${e.diaInteiro ? 'dia todo' : quando(e, a)}` : `De ${longa(a)}${e.diaInteiro ? '' : ' às ' + e.inicio.slice(11)} até ${longa(b)}${e.diaInteiro ? '' : ' às ' + e.fim.slice(11)}`;
-  $('ver-local').textContent = e.local; $('ver-notas').textContent = e.notas;
+  $('ver-local').textContent = e.local; $('ver-local-linha').hidden = !e.local; $('ver-notas').textContent = e.notas;
   $('ver-origem').textContent = `Vem da agenda “${agendas.find(x => x.id === e.agenda)?.nome || ''}”. Para mudar, edite no app dela.`;
   $('d-ver').showModal();
 }
@@ -248,7 +268,7 @@ function abrirEvento(e) {
   $('ev-h1').value = s.inicio.slice(11) || '09:00'; $('ev-h2').value = s.fim.slice(11) || '10:00';
   $('ev-repete').value = e?.repete || ''; $('ev-serie').hidden = !e?.repete;
   $('ev-local').value = e?.local || ''; $('ev-notas').value = e?.notas || ''; $('ev-erro').textContent = '';
-  $('ev-apagar').hidden = !e; $('ev-apagar').textContent = 'Apagar'; delete $('ev-apagar').dataset.certeza;
+  $('ev-apagar').hidden = !e; rotular($('ev-apagar'), 'Apagar'); delete $('ev-apagar').dataset.certeza;
   modoInteiro(); inicioAntes = lerInicio(); $('d-evento').showModal(); $('d-evento').scrollTop = 0; $('ev-titulo').focus();
 }
 // mudar o início leva o fim junto, mantendo a duração
@@ -274,13 +294,13 @@ $('f-evento').onsubmit = e => {
 };
 $('ev-apagar').onclick = e => {
   const b = e.currentTarget;
-  if (!b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = $('ev-serie').hidden ? 'Apagar mesmo?' : 'Apagar todas as datas?'; return; }
+  if (!b.dataset.certeza) { b.dataset.certeza = 1; rotular(b, $('ev-serie').hidden ? 'Apagar mesmo?' : 'Apagar todas as datas?'); return; }
   enviar(b, $('ev-erro'), async () => { await api('eventos/' + editando, 'DELETE'); $('d-evento').close(); avisar('Evento apagado.'); carregar(); });
 };
 
 /* ---- cor do fundo ---- */
 const CORES = { Menta: '#5fd2a7', Azul: '#62a8ff', Roxo: '#a98bff', Rosa: '#ff7eb6', Vermelho: '#ff6b5e', Laranja: '#ff9d4d', Amarelo: '#f2cf4a', Branco: '#e6e8e8' };
-let corAtual, salvarCor;
+let corAtual, tomAtual = 'preto', salvarCor;
 const luz = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
 // clareia até ter contraste 6:1 com o preto
 function clarear(c) {
@@ -301,20 +321,25 @@ function aplicarCor(escolhida) {
   r.setProperty('--destaque', c);
   r.setProperty('--seta', cursor(SETA, c)); r.setProperty('--seta-clique', cursor(SETA, '#fff'));
   r.setProperty('--mao', cursor(MAO, c)); r.setProperty('--mao-clique', cursor(MAO, '#fff'));
-  fundo.cor(c); $('cor-livre').value = escolhida;
+  fundo.cor(c); document.documentElement.dataset.tom = tomAtual;
+  document.querySelector('meta[name=theme-color]').content = tomAtual === 'tingido' ? '#' + [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * .13).toString(16).padStart(2, '0')).join('') : '#000000';
+  document.querySelectorAll('[name=tom]').forEach(x => { x.checked = x.value === tomAtual; });
+  $('cor-livre').value = escolhida;
   document.querySelectorAll('#cores button').forEach(b => b.setAttribute('aria-pressed', b.dataset.valor === escolhida));
-  try { localStorage.cor = escolhida; } catch {}
+  try { localStorage.cor = escolhida; localStorage.tom = tomAtual; } catch {}
 }
 function escolherCor(c) {
   aplicarCor(c); $('cor-erro').textContent = ''; clearTimeout(salvarCor);
-  salvarCor = setTimeout(async () => { salvarCor = 0; try { await api('cor', 'PUT', { cor: c }); } catch (e) { $('cor-erro').textContent = 'A cor não foi salva. ' + e.message; } }, 400);
+  salvarCor = setTimeout(async () => { salvarCor = 0; try { await api('cor', 'PUT', { cor: c, tom: tomAtual }); } catch (e) { $('cor-erro').textContent = 'A cor não foi salva. ' + e.message; } }, 400);
 }
 $('cores').append(...Object.entries(CORES).map(([nome, c]) => {
   const b = h('button', { type: 'button', textContent: nome, onclick: () => escolherCor(c) }); b.dataset.valor = c; b.style.setProperty('--c', c); return b;
 }));
 $('cor-livre').oninput = e => escolherCor(e.target.value);
+$('tons').onchange = e => { tomAtual = e.target.value; escolherCor(corAtual); };
 $('abrir-cor').onclick = () => $('d-cor').showModal();
-let guardada; try { guardada = localStorage.cor; } catch {}
+$('aj-cor').onclick = () => { $('d-agendas').close(); $('d-cor').showModal(); };
+let guardada; try { guardada = localStorage.cor; if (localStorage.tom === 'tingido') tomAtual = 'tingido'; } catch {}
 aplicarCor(/^#[0-9a-f]{6}$/.test(guardada) ? guardada : CORES.Menta);
 
 /* ---- conexões ---- */
@@ -341,7 +366,7 @@ function ligarFeed({ caminho }) {
 }
 $('abrir-agendas').onclick = async () => {
   $('ag-trazer').open = !agendas.length; $('ag-erro').textContent = ''; listarAgendas(); $('d-agendas').showModal(); $('d-agendas').scrollTop = 0;
-  $('feed-copiar').textContent = 'Copiar o link'; $('feed-trocar').textContent = 'Trocar o link'; delete $('feed-trocar').dataset.certeza;
+  rotular($('feed-copiar'), 'Copiar o link'); rotular($('feed-trocar'), 'Trocar o link'); delete $('feed-trocar').dataset.certeza;
   verLembretes(); verBackup(); verVersao();
   try { ligarFeed(await api('feed')); } catch {}
 };
@@ -354,14 +379,14 @@ $('f-agenda').onsubmit = e => {
 };
 $('feed-copiar').onclick = async e => {
   const b = e.currentTarget;
-  try { await navigator.clipboard.writeText(b.dataset.link); b.textContent = 'Link copiado'; } catch { prompt('Copie o link:', b.dataset.link); }
+  try { await navigator.clipboard.writeText(b.dataset.link); rotular(b, 'Link copiado'); } catch { prompt('Copie o link:', b.dataset.link); }
 };
 $('feed-trocar').onclick = async e => {
   const b = e.currentTarget;
-  if (!b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = 'Trocar mesmo? Será preciso assinar de novo'; return; }
-  try { ligarFeed(await api('feed', 'POST')); b.textContent = 'Link trocado'; } catch (x) { b.textContent = x.message; } delete b.dataset.certeza;
+  if (!b.dataset.certeza) { b.dataset.certeza = 1; rotular(b, 'Trocar mesmo? Será preciso assinar de novo'); return; }
+  try { ligarFeed(await api('feed', 'POST')); rotular(b, 'Link trocado'); } catch (x) { rotular(b, x.message); } delete b.dataset.certeza;
 };
-$('ag-agora').onclick = async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Atualizando…'; await carregar(true); b.disabled = false; b.textContent = 'Atualizar agora'; };
+$('ag-agora').onclick = async e => { const b = e.currentTarget; b.disabled = true; rotular(b, 'Atualizando…'); await carregar(true); b.disabled = false; rotular(b, 'Atualizar agora'); };
 $('sair').onclick = async () => { try { await api('sair', 'POST'); mostrarPorta(true); } catch (e) { $('d-agendas').close(); avisar(e.message); } };
 
 /* ---- lembretes ---- */
@@ -384,7 +409,7 @@ $('lem-ligar').onclick = e => enviar(e.currentTarget, $('lem-erro'), async () =>
   try { await api('aparelhos', 'POST', s.toJSON()); } catch (x) { await s.unsubscribe(); throw x; }
   await verLembretes();
 });
-$('lem-teste').onclick = e => { const b = e.currentTarget; enviar(b, $('lem-erro'), async () => { await api('aparelhos/teste', 'POST', { endpoint: (await inscricao())?.endpoint }); b.textContent = 'Teste enviado'; setTimeout(() => { b.textContent = 'Enviar um teste'; }, 4000); }); };
+$('lem-teste').onclick = e => { const b = e.currentTarget; enviar(b, $('lem-erro'), async () => { await api('aparelhos/teste', 'POST', { endpoint: (await inscricao())?.endpoint }); rotular(b, 'Teste enviado'); setTimeout(() => { rotular(b, 'Enviar um teste'); }, 4000); }); };
 $('lem-desligar').onclick = e => enviar(e.currentTarget, $('lem-erro'), async () => { const s = await inscricao(); if (s) { await api('aparelhos', 'DELETE', { endpoint: s.endpoint }); await s.unsubscribe(); } await verLembretes(); });
 $('lem-minutos').onchange = async e => { try { await api('lembretes', 'PUT', { minutos: +e.target.value }); $('lem-erro').textContent = ''; } catch (x) { $('lem-erro').textContent = x.message; } };
 
@@ -420,6 +445,6 @@ setInterval(conferir, 60000); document.addEventListener('visibilitychange', conf
 addEventListener('resize', acender); addEventListener('scroll', () => requestAnimationFrame(acender), { passive: true });
 
 (async () => {
-  try { const e = await api('estado'); aplicarCor(e.cor); e.logado && !location.hash.includes('codigo=') ? abrirHub() : mostrarPorta(e.configurado); }
+  try { const e = await api('estado'); tomAtual = e.tom || 'preto'; aplicarCor(e.cor); e.logado && !location.hash.includes('codigo=') ? abrirHub() : mostrarPorta(e.configurado); }
   catch (e) { mostrarPorta(true); $('porta-erro').textContent = e.message; }
 })();

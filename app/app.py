@@ -154,7 +154,7 @@ def corpo():
 
 @app.get("/api/estado")
 def estado():
-    return jsonify(logado=logado(), configurado=bool(config("senha")), cor=config("cor") or "#5fd2a7")
+    return jsonify(logado=logado(), configurado=bool(config("senha")), cor=config("cor") or "#5fd2a7", tom=config("tom") or "preto")
 
 
 @app.post("/api/entrar")
@@ -763,9 +763,13 @@ def mudar_cor():
     cor = str(corpo().get("cor", "")).lower()
     if not re.fullmatch(r"#[0-9a-f]{6}", cor):
         return erro("Cor inválida.")
+    tom = corpo().get("tom", "preto")
+    if tom not in ("preto", "tingido"):
+        return erro("Fundo inválido.")
     gravar(db(), "cor", cor)
+    gravar(db(), "tom", tom)
     db().commit()
-    return jsonify(cor=cor)
+    return jsonify(cor=cor, tom=tom)
 
 
 @app.get("/api/feed")

@@ -32,37 +32,37 @@
   <header>
     <h1 id="mes" aria-live="polite"></h1>
     <nav aria-label="Mudar de mês">
-      <button class="icone" id="antes" aria-label="Mês anterior"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <button id="hoje">Hoje</button>
-      <button class="icone" id="depois" aria-label="Próximo mês"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-      <button class="icone" id="abrir-cor" aria-label="Cor do fundo"><span>Cor</span></button>
+      <button class="icone" id="antes" aria-label="Mês anterior"><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-left"/></svg></button>
+      <button id="hoje"><svg class="ic" aria-hidden="true"><use href="icones.svg#calendar"/></svg>Hoje</button>
+      <button class="icone" id="depois" aria-label="Próximo mês"><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-right"/></svg></button>
+      <button class="icone" id="abrir-cor" aria-label="Cor do site"><svg class="ic" aria-hidden="true"><use href="icones.svg#brush"/></svg><span>Cor</span></button>
     </nav>
     <div class="acoes">
-      <button id="abrir-agendas">Ajustes</button>
-      <button class="forte" id="novo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Novo evento</span></button>
+      <button id="abrir-agendas"><svg class="ic" aria-hidden="true"><use href="icones.svg#sliders-horizontal"/></svg>Ajustes</button>
+      <button class="forte" id="novo"><svg class="ic" aria-hidden="true"><use href="icones.svg#plus"/></svg><span>Novo evento</span></button>
     </div>
   </header>
   <p id="aviso" role="status" hidden></p>
   <section id="agora" aria-label="Agora">
     <div id="agora-lista"></div>
     <form id="f-rapida" novalidate>
-      <label for="rapida">Adicionar evento ou tarefa</label>
+      <label for="rapida"><svg class="ic" aria-hidden="true"><use href="icones.svg#zap"/></svg>Adicionar evento ou tarefa</label>
       <div><input id="rapida" autocomplete="off" enterkeyhint="done" maxlength="300" placeholder="dentista sexta 14h"><button class="forte">Adicionar</button></div>
       <p id="rapida-leitura" aria-live="polite"></p>
     </form>
   </section>
   <main class="colunas">
     <section id="tarefas" aria-labelledby="tarefas-titulo">
-      <h2 id="tarefas-titulo">Para hoje</h2>
+      <h2 id="tarefas-titulo"><svg class="ic" aria-hidden="true"><use href="icones.svg#checkbox-on"/></svg>Para hoje</h2>
       <ul id="foco-lista"></ul>
-      <details id="guardadas"><summary></summary><ul id="guardadas-lista"></ul></details>
+      <details id="guardadas"><summary><svg class="ic" aria-hidden="true"><use href="icones.svg#archive"/></svg><span></span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary><ul id="guardadas-lista"></ul></details>
     </section>
     <section id="calendario" aria-label="Calendário do mês">
       <div id="semana" aria-hidden="true"></div>
       <div id="grade"></div>
     </section>
     <aside id="dia" aria-live="polite">
-      <h2 id="dia-titulo"></h2>
+      <h2><svg class="ic" aria-hidden="true"><use href="icones.svg#calendar-text"/></svg><span id="dia-titulo"></span></h2>
       <ul id="dia-lista"></ul>
       <div id="depois-bloco"><h3>Depois disso</h3><ul id="depois-lista"></ul></div>
     </aside>
@@ -71,7 +71,7 @@
 
 <dialog id="d-evento" aria-labelledby="ev-cab">
   <form id="f-evento" novalidate>
-    <div class="topo"><h2 id="ev-cab">Novo evento</h2><button type="button" class="icone fechar" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="topo"><h2 id="ev-cab">Novo evento</h2><button type="button" class="icone fechar" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="icones.svg#close"/></svg></button></div>
     <label for="ev-titulo">Nome</label>
     <input id="ev-titulo" maxlength="200" autocomplete="off">
     <label class="marca"><input type="checkbox" id="ev-inteiro"> Dia inteiro</label>
@@ -91,30 +91,32 @@
     <label for="ev-notas">Notas</label>
     <textarea id="ev-notas" rows="3" maxlength="4000"></textarea>
     <p class="erro" id="ev-erro" role="alert"></p>
-    <div class="rodape"><button type="button" id="ev-apagar" class="perigo">Apagar</button><button class="forte">Salvar evento</button></div>
+    <div class="rodape"><button type="button" id="ev-apagar" class="perigo"><svg class="ic" aria-hidden="true"><use href="icones.svg#trash"/></svg><span>Apagar</span></button><button class="forte">Salvar evento</button></div>
   </form>
 </dialog>
 
 <dialog id="d-ver" aria-labelledby="ver-titulo">
-  <div class="topo"><h2 id="ver-titulo"></h2><button type="button" class="icone fechar" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-  <p id="ver-quando"></p><p id="ver-local"></p><p id="ver-notas"></p><p class="dica" id="ver-origem"></p>
+  <div class="topo"><h2 id="ver-titulo"></h2><button type="button" class="icone fechar" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="icones.svg#close"/></svg></button></div>
+  <p class="linha-ic"><svg class="ic" aria-hidden="true"><use href="icones.svg#clock"/></svg><span id="ver-quando"></span></p><p class="linha-ic" id="ver-local-linha"><svg class="ic" aria-hidden="true"><use href="icones.svg#map-pin"/></svg><span id="ver-local"></span></p><p id="ver-notas"></p><p class="dica" id="ver-origem"></p>
 </dialog>
 
 <dialog id="d-cor" aria-labelledby="cor-cab">
-  <div class="topo"><h2 id="cor-cab">Cor do fundo</h2><button type="button" class="icone fechar" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="topo"><h2 id="cor-cab">Cor do site</h2><button type="button" class="icone fechar" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="icones.svg#close"/></svg></button></div>
   <div id="cores"></div>
   <label for="cor-livre">Outra cor</label>
   <input id="cor-livre" type="color">
-  <p class="dica">Cores escuras são clareadas para dar leitura no fundo preto.</p>
+  <p class="dica">Cores escuras são clareadas para dar leitura.</p>
+  <fieldset><legend>Fundo</legend><div id="tons"><label><input type="radio" name="tom" value="preto">Preto</label><label><input type="radio" name="tom" value="tingido">Com a cor</label></div></fieldset>
   <p class="erro" id="cor-erro" role="alert"></p>
 </dialog>
 
 <dialog id="d-agendas" aria-labelledby="ag-cab">
-  <div class="topo"><h2 id="ag-cab">Ajustes</h2><button type="button" class="icone fechar" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="topo"><h2 id="ag-cab">Ajustes</h2><button type="button" class="icone fechar" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="icones.svg#close"/></svg></button></div>
+  <button type="button" id="aj-cor"><svg class="ic" aria-hidden="true"><use href="icones.svg#brush"/></svg><span>Mudar a cor do site</span><i></i></button>
   <ul id="ag-lista"></ul>
 
   <details id="ag-trazer">
-    <summary>Mostrar minha agenda do Google aqui</summary>
+    <summary><svg class="ic" aria-hidden="true"><use href="icones.svg#calendar-2"/></svg><span>Mostrar minha agenda do Google aqui</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
     <ol>
       <li>No computador, abra as <a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noopener">configurações do Google Agenda</a>.</li>
       <li>Na lista da esquerda, clique no nome da sua agenda.</li>
@@ -134,28 +136,28 @@
   </details>
 
   <details>
-    <summary>Ver os eventos daqui no celular</summary>
+    <summary><svg class="ic" aria-hidden="true"><use href="icones.svg#smartphone"/></svg><span>Ver os eventos daqui no celular</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
     <p>O celular passa a mostrar os eventos que você criar neste site.</p>
     <p><strong>iPhone ou iPad:</strong> abra este site no aparelho e toque no botão.</p>
-    <a class="botao" id="feed-apple">Assinar no iPhone</a>
+    <a class="botao" id="feed-apple"><svg class="ic" aria-hidden="true"><use href="icones.svg#smartphone"/></svg><span>Assinar no iPhone</span></a>
     <p><strong>Android:</strong> clique no botão pelo computador. A agenda aparece no Google Agenda do celular.</p>
-    <a class="botao" id="feed-google" target="_blank" rel="noopener">Assinar no Google Agenda</a>
+    <a class="botao" id="feed-google" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="icones.svg#calendar-2"/></svg><span>Assinar no Google Agenda</span></a>
     <p class="dica">O Google busca novidades no ritmo dele e pode levar horas.</p>
-    <button type="button" id="feed-copiar">Copiar o link</button>
-    <button type="button" id="feed-trocar" class="perigo">Trocar o link</button>
+    <button type="button" id="feed-copiar"><svg class="ic" aria-hidden="true"><use href="icones.svg#copy"/></svg><span>Copiar o link</span></button>
+    <button type="button" id="feed-trocar" class="perigo"><svg class="ic" aria-hidden="true"><use href="icones.svg#link"/></svg><span>Trocar o link</span></button>
     <p class="dica">Esse link abre sua agenda sem senha. Se ele vazar, troque.</p>
   </details>
   <details id="aj-lembretes">
-    <summary>Lembretes neste aparelho</summary>
+    <summary><svg class="ic" aria-hidden="true"><use href="icones.svg#bell"/></svg><span>Lembretes neste aparelho</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
     <p id="lem-texto"></p>
     <ol id="lem-iphone" hidden>
       <li>Toque em compartilhar no navegador e escolha “Adicionar à Tela de Início”.</li>
       <li>Abra o Hub pelo ícone novo e entre com a sua senha.</li>
       <li>Volte aqui, em Ajustes, e ative os lembretes.</li>
     </ol>
-    <button type="button" class="forte" id="lem-ligar">Ativar lembretes</button>
-    <button type="button" id="lem-teste" hidden>Enviar um teste</button>
-    <button type="button" id="lem-desligar" class="perigo" hidden>Desativar</button>
+    <button type="button" class="forte" id="lem-ligar"><svg class="ic" aria-hidden="true"><use href="icones.svg#bell-ring"/></svg><span>Ativar lembretes</span></button>
+    <button type="button" id="lem-teste" hidden><svg class="ic" aria-hidden="true"><use href="icones.svg#send"/></svg><span>Enviar um teste</span></button>
+    <button type="button" id="lem-desligar" class="perigo" hidden><svg class="ic" aria-hidden="true"><use href="icones.svg#bell-off"/></svg><span>Desativar</span></button>
     <label for="lem-minutos">Avisar com antecedência de</label>
     <select id="lem-minutos"><option value="0">Na hora</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option></select>
     <p class="dica">Eventos de dia inteiro avisam às 8h.</p>
@@ -163,7 +165,7 @@
   </details>
 
   <details>
-    <summary>Trocar a senha</summary>
+    <summary><svg class="ic" aria-hidden="true"><use href="icones.svg#lock"/></svg><span>Trocar a senha</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
     <form id="f-senha" novalidate>
       <input type="text" name="username" value="hub" autocomplete="username" hidden>
       <label for="s-atual">Senha atual</label>
@@ -177,13 +179,13 @@
   </details>
 
   <details>
-    <summary>Backup</summary>
+    <summary><svg class="ic" aria-hidden="true"><use href="icones.svg#save"/></svg><span>Backup</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
     <p id="bk-local"></p><p id="bk-fora"></p>
-    <a class="botao" href="/api/backup/arquivo" download>Baixar uma cópia agora</a>
+    <a class="botao" href="/api/backup/arquivo" download><svg class="ic" aria-hidden="true"><use href="icones.svg#download"/></svg><span>Baixar uma cópia agora</span></a>
     <p class="dica">A cópia tem seus eventos, tarefas e o endereço secreto da sua agenda. Guarde só para você.</p>
   </details>
   <p class="dica" id="versao"></p>
-  <div class="rodape"><button type="button" id="sair">Sair deste aparelho</button><button type="button" id="ag-agora">Atualizar agora</button></div>
+  <div class="rodape"><button type="button" id="sair"><svg class="ic" aria-hidden="true"><use href="icones.svg#logout"/></svg><span>Sair deste aparelho</span></button><button type="button" id="ag-agora"><svg class="ic" aria-hidden="true"><use href="icones.svg#reload"/></svg><span>Atualizar agora</span></button></div>
 </dialog>
 <script src="fundo.js"></script>
 <script src="rapida.js"></script>

@@ -1,9 +1,9 @@
 // Papel de parede ASCII. Os dias com evento "acendem" o fundo atrás deles.
 (() => {
   const canvas = document.getElementById('fundo'), ctx = canvas.getContext('2d');
-  const RAMP = ' .:-=+*#%@', GREEN_FROM = 7, GRAY = '#4a5450', FPS = 24;
+  const RAMP = ' .:-=+*#%@', GREEN_FROM = 7, FPS = 24;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  let GREEN = '#5fd2a7', cols, rows, cw, lh, t = 40, last = 0, raf = 0, mx = 0, my = 0, calor = 0, focos = [], brasa = new Float32Array(0);
+  let GREEN = '#5fd2a7', GRAY = '#4a5450', cols, rows, cw, lh, t = 40, last = 0, raf = 0, mx = 0, my = 0, calor = 0, focos = [], brasa = new Float32Array(0);
 
   function resize() {
     const dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight, f = w < 700 ? 12 : 15;
@@ -68,7 +68,10 @@
   document.addEventListener('visibilitychange', ligar);
   calm.addEventListener('change', ligar);
   window.fundo = {
-    cor(c) { GREEN = c; if (calm.matches) draw(); },
+    cor(c) {                                                // o cinza também puxa um pouco para a cor
+      GREEN = c; const m = i => Math.round(parseInt(c.slice(i, i + 2), 16) * .3 + 48); GRAY = `rgb(${m(1)},${m(3)},${m(5)})`;
+      if (calm.matches) draw();
+    },
     focos(f) { focos = f; aquecer(); if (calm.matches) draw(); } };
   resize(); ligar();
 })();
