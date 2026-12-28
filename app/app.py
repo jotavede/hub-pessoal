@@ -674,6 +674,11 @@ def ver_backup():
                    temDestino=bool(config("backup_destino")), erro=config("backup_erro") or None)
 
 
+@app.get("/api/versao")
+def ver_versao():
+    return jsonify(versao=os.environ.get("HUB_VERSAO", "")[:7], erro=config("atualizacao_erro") or None)
+
+
 @app.get("/api/backup/arquivo")
 def baixar_backup():
     return Response(copia(db()), mimetype="application/gzip", headers={
@@ -817,6 +822,9 @@ if __name__ == "__main__":
             fazer_backup(c)
             falha_ = config("backup_erro", c)
         sys.exit(f"ERRO: a cópia não chegou ao destino ({falha_})." if falha_ else print("OK: primeiro backup enviado."))
+    elif sys.argv[1:] == ["atualizacao-erro"]:          # texto pela entrada padrão; vazio limpa
+        with conectar() as c:
+            gravar(c, "atualizacao_erro", sys.stdin.read().strip()[-900:])
     elif sys.argv[1:2] == ["restaurar"]:
         restaurar(sys.argv[2])
         print("OK: backup restaurado. Reinicie o app.")

@@ -3,6 +3,8 @@ services:
   app:
     build: ./app
     restart: unless-stopped
+    environment:
+      HUB_VERSAO: ${HUB_VERSAO:-}
     volumes: [dados:/data]
     # sem "ports": só o Caddy fala com o app
   caddy:

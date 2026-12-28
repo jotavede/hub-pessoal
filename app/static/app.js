@@ -342,7 +342,7 @@ function ligarFeed({ caminho }) {
 $('abrir-agendas').onclick = async () => {
   $('ag-trazer').open = !agendas.length; $('ag-erro').textContent = ''; listarAgendas(); $('d-agendas').showModal(); $('d-agendas').scrollTop = 0;
   $('feed-copiar').textContent = 'Copiar o link'; $('feed-trocar').textContent = 'Trocar o link'; delete $('feed-trocar').dataset.certeza;
-  verLembretes(); verBackup();
+  verLembretes(); verBackup(); verVersao();
   try { ligarFeed(await api('feed')); } catch {}
 };
 $('f-agenda').onsubmit = e => {
@@ -401,6 +401,13 @@ async function verBackup() {
     $('bk-fora').textContent = !d.temDestino ? 'Cópia fora da VPS: ainda não configurada.' : d.erro ? `A última cópia para a Azure falhou (${d.erro}). Ela é refeita a cada hora.` : `Última cópia na Azure: ${q(d.fora)}.`;
     $('bk-fora').className = d.erro ? 'erro' : '';
   } catch (e) { $('bk-local').textContent = e.message; }
+}
+
+async function verVersao() {
+  try {
+    const d = await api('versao'); $('versao').className = d.erro ? 'erro' : 'dica';
+    $('versao').textContent = d.erro ? `A última atualização falhou e o site voltou para a versão anterior. ${d.erro}` : d.versao ? `Versão ${d.versao}. O site se atualiza sozinho.` : '';
+  } catch { $('versao').textContent = ''; }
 }
 
 /* ---- manter em dia ---- */
