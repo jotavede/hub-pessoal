@@ -7,4 +7,4 @@ Página inicial com calendário pessoal: login por senha, eventos próprios, lei
 - `instalar.sh`: instala em `~/hub`, guarda o site antigo e volta para ele se falhar
 - `azure.sh`: chama o instalador pelo portal da Azure
 
-Senha, eventos e agendas ficam só na VPS, nunca aqui. Esqueceu a senha? Na VPS: `cd ~/hub && docker compose exec app python app.py codigo` e abra `https://SEU-ENDERECO/#codigo=CODIGO`.
+Senha, eventos e agendas ficam só na VPS, nunca aqui. Esqueceu a senha? No Azure Cloud Shell, rode `bash link` neste repositório para criar outra.
