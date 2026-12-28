@@ -18,7 +18,7 @@ voltar(){
   if [ -n "$ANTIGO" ]; then rm -rf "$HUB"; cp -a "$ANTIGO" "$HUB"; (cd "$HUB" && docker compose up -d --build) >/dev/null 2>&1; fi
 }
 # cópia do banco antes de atualizar (fica no volume de dados, como antes-de-atualizar.db)
-[ -d "$HUB/app" ] && (cd "$HUB" && docker compose exec -T app python -c "import sqlite3; d=sqlite3.connect('/data/antes-de-atualizar.db'); sqlite3.connect('/data/hub.db').backup(d)") >/dev/null 2>&1
+[ -d "$HUB/app" ] && (cd "$HUB" && docker compose exec -T app python -c "import sqlite3; d=sqlite3.connect('/data/antes-de-atualizar.db'); sqlite3.connect('/data/hub.db').backup(d)" </dev/null) >/dev/null 2>&1
 [ -d "$HUB" ] && (cd "$HUB" && docker compose down 2>&1 | tail -3)
 mkdir -p "$HUB"; rm -rf "$HUB/app" "$HUB/caddy"
 cp -a "$AQUI/app" "$AQUI/caddy" "$AQUI/docker-compose.yml" "$AQUI/atualizar.sh" "$HUB/"
@@ -46,9 +46,9 @@ fi
 ls -d "$HOME"/hub-antigo-*/app 2>/dev/null | sort -r | tail -n +4 | while read -r p; do rm -rf "${p%/app}"; done
 docker image prune -f --filter label=hub=1 >/dev/null 2>&1
 passo "4/4 Pronto, o site novo esta no ar"
-if docker compose exec -T app python app.py tem-senha; then
+if docker compose exec -T app python app.py tem-senha </dev/null; then
   echo "Abra: https://$H"
 else
   echo "Abra este link para criar a sua senha (nao mostre para ninguem):"
-  echo; echo "https://$H/#codigo=$(docker compose exec -T app python app.py codigo)"
+  echo; echo "https://$H/#codigo=$(docker compose exec -T app python app.py codigo </dev/null)"
 fi

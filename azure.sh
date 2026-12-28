@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Primeira instalação pelo portal da Azure ou Cloud Shell (roda como root na VPS).
 # Instala o site e liga a atualização automática pela branch main deste repositório.
+# Tudo dentro de uma função: o arquivo chega por "curl | bash" e, sem isso, o docker compose exec
+# lê o resto do script pela entrada padrão e as etapas depois da instalação nunca rodam.
+principal() {
 set -euo pipefail
 DONO="${HUB_DONO:-joao}"
 id "$DONO" >/dev/null
-P="$(mktemp)"; trap 'rm -f "$P"' EXIT
+P="$(mktemp)"; trap "rm -f '$P'" EXIT
 curl -fsSL https://raw.githubusercontent.com/jotavede/hub-pessoal/main/atualizar.sh -o "$P"; chmod 644 "$P"
-sudo -u "$DONO" -H bash -c 'cd ~ && bash "$1" 1' _ "$P" 2>&1
+sudo -u "$DONO" -H bash -c 'cd ~ && bash "$1" 1' _ "$P" </dev/null 2>&1
 CASA="$(getent passwd "$DONO" | cut -d: -f6)"
 cat > /etc/systemd/system/hub-atualizar.service <<U
 [Unit]
@@ -37,3 +40,5 @@ systemctl daemon-reload
 systemctl enable hub-atualizar.timer >/dev/null 2>&1
 systemctl restart hub-atualizar.timer
 echo; echo "Atualizacao automatica: $(systemctl is-active hub-atualizar.timer)"
+}
+principal
