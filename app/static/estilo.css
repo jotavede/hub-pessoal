@@ -209,9 +209,9 @@ summary span{flex:1}summary .ic:last-child{color:var(--apagado)}
 details[open]>summary .ic:last-child{transform:rotate(180deg)}
 #aj-cor{width:100%;justify-content:flex-start;margin-top:12px;min-height:52px}
 #aj-cor span{flex:1;text-align:left}#aj-cor i{width:28px;height:28px;border-radius:50%;background:var(--destaque)}
-#tons{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#tons label{margin:0;min-height:48px;display:flex;align-items:center;gap:10px;padding:0 14px;border:1px solid var(--linha);border-radius:6px;color:var(--texto);font-size:15px}
-#tons input{width:20px;height:20px;margin:0;accent-color:var(--destaque)}
+#tons,.opcoes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opcoes label{margin:0;min-height:48px;display:flex;align-items:center;gap:10px;padding:0 14px;border:1px solid var(--linha);border-radius:6px;color:var(--texto);font-size:15px}
+.opcoes input{width:20px;height:20px;margin:0;accent-color:var(--destaque)}
 /* telas */
 #tela-cal{display:flex;flex-direction:column;flex:1}
 #mes:focus{outline:none}
@@ -237,3 +237,9 @@ details[open]>summary .ic:last-child{transform:rotate(180deg)}
   .colunas{grid-template-rows:minmax(0,1fr)}
   #calendario,#dia{min-height:0;overflow:auto}
 }
+#ev-alcance{margin-top:12px}
+#f-google span{color:var(--apagado)}
+input[type=file]{padding:9px 10px;height:auto}
+input[type=file]::file-selector-button{font:inherit;color:#000;background:var(--destaque);border:0;border-radius:4px;padding:6px 12px;margin-right:12px}
+#go-estado{overflow-wrap:anywhere}
+#f-google .forte{margin:16px 0 4px}

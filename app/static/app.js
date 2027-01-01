@@ -104,7 +104,7 @@ async function carregar(agora) {
     const d = await api(`eventos?de=${ini}&ate=${mais(fim, 21)}${agora ? '&agora=1' : ''}`);
     if (n !== pedido) return;
     ({ eventos, agendas } = d); if ($('aviso').dataset.rede) { delete $('aviso').dataset.rede; avisar(''); }
-    desenhar(); listarAgendas();
+    desenhar(); listarAgendas(); if (!$('d-evento').open) listarDestinos();
   } catch (e) { if (n === pedido && !$('hub').hidden) { $('aviso').dataset.rede = 1; avisar(e.message, true); } }
 }
 const ultimoDia = e => { const f = e.fim.slice(0, 10); return !e.diaInteiro && e.fim.endsWith('T00:00') && f > e.inicio.slice(0, 10) ? mais(f, -1) : f; };
@@ -153,7 +153,7 @@ function quando(e, q) {
 function item(e, texto) {
   const t = h('strong', {}, h('span', {}, e.titulo)); if (e.local) t.append(h('small', {}, icone('map-pin'), h('span', {}, e.local)));
   const nome = assunto(e.titulo); if (nome) t.prepend(icone(nome)); t.classList.toggle('com-ic', !!nome);
-  const b = h('button', { type: 'button', onclick: () => e.agenda === 'hub' ? abrirEvento(e) : verEvento(e) }, h('time', { textContent: texto }), t);
+  const b = h('button', { type: 'button', onclick: () => e.editavel ? abrirEvento(e) : verEvento(e) }, h('time', { textContent: texto }), t);
   b.dataset.cor = e.cor; return h('li', {}, b);
 }
 function desenharDia() {
@@ -191,7 +191,7 @@ function falta(ms) {
   const horas = Math.floor(m / 60); return m % 60 ? `${horas} h ${m % 60} min` : `${horas} h`;
 }
 function bloco(rotulo, e, tempo, linha, parte) {
-  const b = h('button', { type: 'button', className: 'momento', onclick: () => e.agenda === 'hub' ? abrirEvento(e) : verEvento(e) },
+  const b = h('button', { type: 'button', className: 'momento', onclick: () => e.editavel ? abrirEvento(e) : verEvento(e) },
     h('small', {}, icone(assunto(e.titulo) || (rotulo === 'Agora' ? 'clock' : 'calendar')), rotulo), h('b', { textContent: tempo }), h('strong', { textContent: e.titulo }), h('span', { textContent: linha }));
   b.dataset.cor = e.cor;
   if (parte !== undefined) { const i = h('i'); i.style.width = `${Math.round(parte * 100)}%`; b.append(h('span', { className: 'barra' }, i)); }
@@ -235,7 +235,7 @@ $('f-rapida').onsubmit = async e => {
       const t = await api('tarefas', 'POST', { titulo: r.titulo });
       avisar(t.foco ? `Tarefa de hoje: ${r.titulo}` : `Tarefa guardada: ${r.titulo}. Os 3 destaques de hoje já estão cheios.`); carregarPainel();
     } else {
-      await api('eventos', 'POST', r); avisar(`Evento criado: ${r.titulo}, ${longa(r.inicio)}`);
+      const onde = $('ev-onde').value || 'hub'; await criarEm(onde, r); avisar(`Evento criado${nomeDestino(onde)}: ${r.titulo}, ${longa(r.inicio)}`);
       const mesAntes = mes; irPara(r.inicio.slice(0, 10)); if (mes === mesAntes) carregar();
     }
     $('rapida').value = ''; $('rapida-leitura').textContent = '';
@@ -273,21 +273,44 @@ function verEvento(e) {
   const a = e.inicio.slice(0, 10), b = ultimoDia(e);
   $('ver-quando').textContent = a === b ? `${maiuscula(longa(a))}, ${e.diaInteiro ? 'dia todo' : quando(e, a)}` : `De ${longa(a)}${e.diaInteiro ? '' : ' às ' + e.inicio.slice(11)} até ${longa(b)}${e.diaInteiro ? '' : ' às ' + e.fim.slice(11)}`;
   $('ver-local').textContent = e.local; $('ver-local-linha').hidden = !e.local; $('ver-notas').textContent = e.notas;
-  $('ver-origem').textContent = `Vem da agenda “${agendas.find(x => x.id === e.agenda)?.nome || ''}”. Para mudar, edite no app dela.`;
+  $('ver-origem').textContent = `Vem da agenda “${agendas.find(x => x.id === e.agenda)?.nome || ''}”. ${agendas.find(x => x.id === e.agenda)?.edita ? 'Este evento só pode ser mudado no Google Agenda.' : 'Para mudar, edite no app dela.'}`;
   $('d-ver').showModal();
 }
 function modoInteiro() { $('f-evento').classList.toggle('inteiro', $('ev-inteiro').checked); }
+// onde os eventos novos são guardados: no Google, se ele estiver ligado, ou só no site
+let destino = ''; try { destino = localStorage.destino || ''; } catch {}
+function listarDestinos() {
+  const d = agendas.filter(a => a.edita); $('ev-onde-bloco').hidden = !d.length;
+  $('ev-onde').replaceChildren(...d.map(a => h('option', { value: a.id, textContent: d.length > 1 ? `Google: ${a.nome}` : 'Google Agenda' })), h('option', { value: 'hub', textContent: 'Só neste site' }));
+  $('ev-onde').value = destino === 'hub' || d.some(a => a.id === destino) ? destino : d[0]?.id || 'hub';
+}
+$('ev-onde').onchange = e => { destino = e.target.value; try { localStorage.destino = destino; } catch {} };
+const criarEm = (onde, d) => api(onde === 'hub' ? 'eventos' : `google/${onde}/eventos`, 'POST', d);
+const nomeDestino = o => o === 'hub' ? '' : ' no Google';
+
+const daSerie = () => editando && editando.agenda !== 'hub' && document.querySelector('[name=alcance]:checked')?.value === 'serie';
+function preencherDatas(s) {
+  $('ev-d1').value = s.inicio.slice(0, 10); $('ev-d2').value = s.fim.slice(0, 10);
+  $('ev-h1').value = s.inicio.slice(11) || '09:00'; $('ev-h2').value = s.fim.slice(11) || '10:00'; inicioAntes = lerInicio();
+}
+function mudarAlcance() {   // repetidos do Google: uma data ou a série toda
+  const e = editando, repete = !!e?.repete, escolhe = repete && e.agenda !== 'hub';
+  $('ev-alcance').hidden = !escolhe; $('ev-alcance-dica').hidden = !daSerie(); $('ev-repete-bloco').hidden = escolhe && !daSerie(); $('ev-serie').hidden = !repete || escolhe;
+  if (e) preencherDatas(repete && (!escolhe || daSerie()) ? e.serie : e);
+  rotular($('ev-apagar'), 'Apagar'); delete $('ev-apagar').dataset.certeza;
+}
+document.querySelectorAll('[name=alcance]').forEach(r => { r.onchange = mudarAlcance; });
 function abrirEvento(e) {
-  editando = e?.id || null;
+  editando = e || null;
   const prox = new Date().getHours() + 1, h1 = dia === hoje && prox < 23 ? prox : 9;
-  const s = e?.serie || { inicio: `${dia}T${p2(h1)}:00`, fim: `${dia}T${p2(h1 + 1)}:00` };
   $('ev-cab').textContent = e ? 'Editar evento' : 'Novo evento';
   $('ev-titulo').value = e?.titulo || ''; $('ev-inteiro').checked = !!e?.diaInteiro;
-  $('ev-d1').value = s.inicio.slice(0, 10); $('ev-d2').value = s.fim.slice(0, 10);
-  $('ev-h1').value = s.inicio.slice(11) || '09:00'; $('ev-h2').value = s.fim.slice(11) || '10:00';
-  $('ev-repete').value = e?.repete || ''; $('ev-serie').hidden = !e?.repete;
+  const fora = $('ev-repete').querySelector('[value=MANTER]'); fora.hidden = fora.disabled = e?.repete !== 'MANTER';
+  $('ev-repete').value = e?.repete || '';
   $('ev-local').value = e?.local || ''; $('ev-notas').value = e?.notas || ''; $('ev-erro').textContent = '';
-  $('ev-apagar').hidden = !e; rotular($('ev-apagar'), 'Apagar'); delete $('ev-apagar').dataset.certeza;
+  $('ev-convidados').hidden = !e?.convidados; $('ev-apagar').hidden = !e; listarDestinos(); if (e) $('ev-onde-bloco').hidden = true;
+  document.querySelector('[name=alcance][value=dia]').checked = true;
+  preencherDatas({ inicio: `${dia}T${p2(h1)}:00`, fim: `${dia}T${p2(h1 + 1)}:00` }); mudarAlcance();
   modoInteiro(); inicioAntes = lerInicio(); $('d-evento').showModal(); $('d-evento').scrollTop = 0; $('ev-titulo').focus();
 }
 // mudar o início leva o fim junto, mantendo a duração
@@ -301,20 +324,22 @@ function arrastarFim() {
 }
 $('ev-d1').onchange = $('ev-h1').onchange = arrastarFim;
 $('ev-inteiro').onchange = () => { modoInteiro(); inicioAntes = lerInicio(); };
+const caminhoDe = (e, m = 'PUT') => [e.agenda === 'hub' ? 'eventos/' + e.id : `google/${e.agenda}/eventos/${encodeURIComponent(e.id)}`, m];
 $('novo').onclick = () => abrirEvento();
 $('f-evento').onsubmit = e => {
   e.preventDefault();
   enviar(e.submitter || e.target.querySelector('.forte'), $('ev-erro'), async () => {
     const int = $('ev-inteiro').checked, j = (d, t) => $(d).value + (int ? '' : 'T' + $(t).value);
-    await api('eventos' + (editando ? '/' + editando : ''), editando ? 'PUT' : 'POST', { titulo: $('ev-titulo').value, diaInteiro: int, inicio: j('ev-d1', 'ev-h1'), fim: j('ev-d2', 'ev-h2'), repete: $('ev-repete').value, local: $('ev-local').value, notas: $('ev-notas').value });
-    $('d-evento').close(); avisar('Evento salvo.');
+    const dados = { titulo: $('ev-titulo').value, diaInteiro: int, inicio: j('ev-d1', 'ev-h1'), fim: j('ev-d2', 'ev-h2'), repete: $('ev-repete').value, local: $('ev-local').value, notas: $('ev-notas').value }, onde = editando ? editando.agenda : $('ev-onde').value;
+    await (editando ? api(...caminhoDe(editando), { ...dados, serie: daSerie(), ocorrencia: editando.ocorrencia }) : criarEm(onde, dados));
+    $('d-evento').close(); avisar(`Evento salvo${nomeDestino(onde)}.`);
     const q = $('ev-d1').value; if (!editando && q !== dia) irPara(q); carregar();
   });
 };
 $('ev-apagar').onclick = e => {
   const b = e.currentTarget;
-  if (!b.dataset.certeza) { b.dataset.certeza = 1; rotular(b, $('ev-serie').hidden ? 'Apagar mesmo?' : 'Apagar todas as datas?'); return; }
-  enviar(b, $('ev-erro'), async () => { await api('eventos/' + editando, 'DELETE'); $('d-evento').close(); avisar('Evento apagado.'); carregar(); });
+  if (!b.dataset.certeza) { b.dataset.certeza = 1; rotular(b, daSerie() || !$('ev-serie').hidden ? 'Apagar todas as datas?' : editando.repete ? 'Apagar só este dia?' : 'Apagar mesmo?'); return; }
+  enviar(b, $('ev-erro'), async () => { await api(...caminhoDe(editando, 'DELETE'), { serie: daSerie(), ocorrencia: editando.ocorrencia }); $('d-evento').close(); avisar('Evento apagado.'); carregar(); });
 };
 
 /* ---- cor do fundo ---- */
@@ -371,7 +396,7 @@ function listarAgendas() {
       if (!b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = 'Remover mesmo?'; b.classList.add('perigo'); return; }
       try { await api('agendas/' + a.id, 'DELETE'); } catch (e) { avisar(e.message); } carregar();
     };
-    return h('li', {}, bola, h('div', {}, a.nome, h('small', { className: a.erro ? 'erro' : '', textContent: a.erro || (a.lido ? ha(a.lido) : 'Lendo pela primeira vez') })), b);
+    return h('li', {}, bola, h('div', {}, a.nome, h('small', { className: a.erro ? 'erro' : '', textContent: a.erro || (a.lido ? ha(a.lido) + (a.edita ? '. Dá para editar' : '') : 'Lendo pela primeira vez') })), b);
   }));
   $('ag-agora').hidden = !agendas.length;
 }
@@ -386,7 +411,7 @@ function ligarFeed({ caminho }) {
 $('abrir-agendas').onclick = async () => {
   $('ag-trazer').open = !agendas.length; $('ag-erro').textContent = ''; listarAgendas(); $('d-agendas').showModal(); $('d-agendas').scrollTop = 0;
   rotular($('feed-copiar'), 'Copiar o link'); rotular($('feed-trocar'), 'Trocar o link'); delete $('feed-trocar').dataset.certeza;
-  verLembretes(); verBackup(); verVersao();
+  verGoogle(); verLembretes(); verBackup(); verVersao();
   try { ligarFeed(await api('feed')); } catch {}
 };
 $('f-agenda').onsubmit = e => {
@@ -394,6 +419,24 @@ $('f-agenda').onsubmit = e => {
   enviar(e.target.querySelector('.forte'), $('ag-erro'), async () => {
     await api('agendas', 'POST', { url: $('ag-url').value, nome: $('ag-nome').value, cor: document.querySelector('[name=cor]:checked').value });
     e.target.reset(); await carregar(); $('ag-trazer').open = false; $('d-agendas').scrollTop = 0;
+  });
+};
+async function verGoogle() {
+  const ligadas = agendas.filter(a => a.edita), doIcal = agendas.length > 0;
+  $('go-erro').textContent = ''; $('go-opcional').hidden = !doIcal; $('go-passos').hidden = !!ligadas.length; $('go-estado').hidden = !ligadas.length;
+  if (!ligadas.length) return;
+  $('go-estado').textContent = `Ligado em: ${ligadas.map(a => a.nome).join(', ')}.`;
+  try { const d = await api('google'); if (d.robo) $('go-estado').textContent += ` Robô: ${d.robo}. Para trocar a chave, envie outro arquivo.`; } catch {}
+}
+$('go-arquivo').onchange = () => { $('go-erro').textContent = ''; };
+$('f-google').onsubmit = e => {
+  e.preventDefault(); const b = e.target.querySelector('.forte');
+  enviar(b, $('go-erro'), async () => {
+    const f = $('go-arquivo').files[0]; if (!f) throw new Error('Escolha o arquivo .json da chave.');
+    if (f.size > 20000) throw new Error('Esse arquivo não é a chave do robô. Ela é um .json pequeno.');
+    b.textContent = 'Conferindo com o Google…';
+    try { await api('google', 'POST', { chave: await f.text(), agenda: $('go-agenda').value }); } finally { b.textContent = 'Ligar a edição'; }
+    e.target.reset(); await carregar(); await verGoogle(); avisar('Edição do Google ligada.');
   });
 };
 $('feed-copiar').onclick = async e => {

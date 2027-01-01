@@ -1,7 +1,7 @@
 """Hub pessoal: calendário com login, leitura de agendas iCal e feed para o celular."""
 import base64, gzip, hashlib, hmac, ipaddress, json, os, re, secrets, socket, sqlite3, sys, threading, time, urllib.request
 from datetime import date, datetime, timedelta, timezone
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 import icalendar
@@ -12,12 +12,16 @@ from py_vapid import Vapid02
 from pywebpush import WebPushException, webpush
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import gcal
+from gcal import Falha
+
 DADOS = os.environ.get("HUB_DATA", "/data")
 FUSO = ZoneInfo("America/Sao_Paulo")
 SEGURO = os.environ.get("HUB_INSEGURO") != "1"      # "1" só para testes locais sem HTTPS
 COOKIE = "__Host-hub" if SEGURO else "hub"
 SESSAO_DIAS = 60
 VALIDADE_CACHE = 300                                # segundos entre leituras de cada agenda
+VALIDADE_GOOGLE = 60                                # no Google só vem o que mudou, então dá para ler mais vezes
 TAMANHO_MAX = 15 * 1024 * 1024
 CORES = {"azul", "ambar", "rosa", "violeta", "verde"}
 REPETE = {"", "DAILY", "WEEKLY", "MONTHLY", "YEARLY"}
@@ -50,6 +54,7 @@ def criar_banco():
           ics BLOB, lido REAL, tentado REAL, erro TEXT);
         CREATE TABLE IF NOT EXISTS tarefas(id TEXT PRIMARY KEY, titulo TEXT, foco TEXT, feita TEXT, criada REAL);
         CREATE TABLE IF NOT EXISTS aparelhos(endpoint TEXT PRIMARY KEY, dados TEXT, criado REAL);
+        CREATE TABLE IF NOT EXISTS google_itens(agenda TEXT, id TEXT, serie TEXT, json TEXT, PRIMARY KEY(agenda,id));
         CREATE TABLE IF NOT EXISTS avisados(chave TEXT PRIMARY KEY, quando REAL);
         """)
         c.execute("INSERT OR IGNORE INTO config VALUES('feed', ?)", (secrets.token_urlsafe(24),))
@@ -212,10 +217,6 @@ def trocar_senha():
 
 
 # ---------- leitura de agendas externas ----------
-class Falha(Exception):
-    pass
-
-
 def validar_url(url):
     p = urlsplit(url)
     if p.scheme != "https" or not p.hostname:
@@ -259,18 +260,52 @@ def atualizar(id_, url):
     c = conectar()
     try:
         try:
-            dados = baixar(url)
-            c.execute("UPDATE agendas SET ics=?, lido=?, erro=NULL WHERE id=?", (dados, time.time(), id_))
+            if url.startswith("google:"):
+                ler_google(c, id_, url[7:])
+            else:
+                dados = baixar(url)
+                c.execute("UPDATE agendas SET ics=?, lido=?, erro=NULL WHERE id=?", (dados, time.time(), id_))
         except Falha as e:
+            c.rollback()
             c.execute("UPDATE agendas SET erro=? WHERE id=?", (str(e), id_))
         c.commit()
     finally:
         c.close()
 
 
+google_trava = threading.Lock()
+
+
+def ler_google(c, id_, agenda):
+    with google_trava:
+        chave = config("google", c)
+        if not chave:
+            raise Falha("Falta a chave do robô. Envie de novo em Editar o Google por aqui.")
+        velha = time.time() - float(config(f"gtudo:{id_}", c) or 0) > 86400      # confere tudo uma vez por dia
+        mudou = gcal.sincronizar(c, chave, id_, agenda, velha)
+        if c.execute("SELECT 1 FROM agendas WHERE id=?", (id_,)).fetchone():     # pode ter sido removida no meio
+            regravar(c, id_, mudou)
+        else:
+            esquecer_google(c, id_)
+        c.commit()
+
+
+def regravar(c, id_, mudou=True):
+    if mudou or not config(f"gversao:{id_}", c):
+        c.execute("UPDATE agendas SET ics=? WHERE id=?", (gcal.para_ics(gcal.itens_de(c, id_)), id_))
+        gravar(c, f"gversao:{id_}", secrets.token_hex(6))
+    c.execute("UPDATE agendas SET lido=?, erro=NULL WHERE id=?", (time.time(), id_))
+
+
+def esquecer_google(c, id_):
+    c.execute("DELETE FROM google_itens WHERE agenda=?", (id_,))
+    c.executemany("DELETE FROM config WHERE chave=?", [(f"{k}:{id_}",) for k in ("gsync", "gtudo", "gpapel", "gversao")])
+
+
 def atualizar_velhas(c, forcar=False):
-    limite = time.time() - (0 if forcar else VALIDADE_CACHE)
-    velhas = c.execute("SELECT id,url FROM agendas WHERE COALESCE(tentado,0)<?", (limite,)).fetchall()
+    agora = time.time()
+    velhas = c.execute("SELECT id,url FROM agendas WHERE COALESCE(tentado,0)<(CASE WHEN url LIKE 'google:%' THEN ? ELSE ? END)",
+                       (agora - (0 if forcar else VALIDADE_GOOGLE), agora - (0 if forcar else VALIDADE_CACHE))).fetchall()
     fios = []
     for a in velhas:
         c.execute("UPDATE agendas SET tentado=? WHERE id=?", (time.time(), a["id"]))
@@ -284,15 +319,17 @@ def atualizar_velhas(c, forcar=False):
 
 
 expansao = threading.Lock()
-lidos = {}   # id -> (lido, calendário já interpretado)
+lidos = {}   # id -> (versão, calendário já interpretado, eventos do Google)
 
 
 def calendario_da(a, c):
-    guardado = lidos.get(a["id"])
-    if not guardado or guardado[0] != a["lido"]:
+    guardado, do_google = lidos.get(a["id"]), a["url"].startswith("google:")
+    versao = config(f"gversao:{a['id']}", c) if do_google else a["lido"]
+    if not guardado or guardado[0] != versao:
         ics = c.execute("SELECT ics FROM agendas WHERE id=?", (a["id"],)).fetchone()["ics"]
-        guardado = lidos[a["id"]] = (a["lido"], icalendar.Calendar.from_ical(ics))
-    return guardado[1]
+        guardado = lidos[a["id"]] = (versao, icalendar.Calendar.from_ical(ics),
+                                       gcal.itens_de(c, a["id"]) if do_google else None)
+    return guardado
 
 
 # ---------- eventos ----------
@@ -339,6 +376,7 @@ def expandir(cal, de, ate, agenda, cor):
         if str(e.get("STATUS", "")).upper() == "CANCELLED":
             continue
         ini, fim = e.start, e.end
+        original = ini.isoformat()
         inteiro = not isinstance(ini, datetime)
         if inteiro:
             fim = max(ini, fim - timedelta(days=1))       # último dia, incluído
@@ -346,11 +384,26 @@ def expandir(cal, de, ate, agenda, cor):
             ini, fim = [(x.astimezone(FUSO) if x.tzinfo else x).replace(tzinfo=None) for x in (ini, fim)]
         uid = str(e.get("UID", ""))
         saida.append(dict(
-            id=uid.removesuffix("@hub") if agenda == "hub" else None, agenda=agenda, cor=cor,
+            id=uid.removesuffix("@hub") if agenda == "hub" else str(e.get("X-HUB-ID", "")) or None,
+            ocorrencia=original, editavel=agenda == "hub", agenda=agenda, cor=cor,
             titulo=str(e.get("SUMMARY", "")) or "Sem título", diaInteiro=inteiro,
             inicio=ini.isoformat()[:16], fim=fim.isoformat()[:16],
             local=str(e.get("LOCATION", "")), notas=limpar(e.get("DESCRIPTION"))))
     return saida
+
+
+def completar_google(evs, itens, pode):
+    """Junta o que o formulário precisa para editar."""
+    for e in evs:
+        i = itens.get(e["id"])
+        if not i:
+            continue
+        m = itens.get(i.get("recurringEventId")) or i
+        e["editavel"], e["convidados"] = pode and gcal.editavel(i), bool(i.get("attendees"))
+        e["repete"] = gcal.repeticao(m)
+        if e["repete"]:
+            _, ini, fim = gcal.horario(m)
+            e["serie"] = dict(inicio=ini, fim=fim)
 
 
 def juntar(c, de, ate):
@@ -367,15 +420,19 @@ def _juntar(c, de, ate):
         l = series[e["id"]]
         e["repete"], e["serie"] = l["repete"], dict(inicio=l["inicio"], fim=l["fim"])
     agendas = []
-    for a in c.execute("SELECT id,nome,cor,lido,erro FROM agendas ORDER BY rowid").fetchall():
-        problema = a["erro"]
+    for a in c.execute("SELECT id,nome,url,cor,lido,erro FROM agendas ORDER BY rowid").fetchall():
+        problema, pode = a["erro"], config(f"gpapel:{a['id']}", c) in ("writer", "owner")
         if a["lido"]:
             try:
-                evs += expandir(calendario_da(a, c), de, ate, a["id"], a["cor"])
+                _, cal, itens = calendario_da(a, c)
+                dela = expandir(cal, de, ate, a["id"], a["cor"])
+                if itens is not None:
+                    completar_google(dela, itens, pode)
+                evs += dela
             except Exception:
                 app.logger.exception("agenda %s", a["id"])
                 problema = "Não consegui interpretar essa agenda."
-        agendas.append(dict(id=a["id"], nome=a["nome"], cor=a["cor"], lido=a["lido"], erro=problema))
+        agendas.append(dict(id=a["id"], nome=a["nome"], cor=a["cor"], lido=a["lido"], erro=problema, edita=pode))
     evs.sort(key=lambda e: (e["inicio"][:10], not e["diaInteiro"], e["inicio"], e["titulo"]))
     return evs, agendas
 
@@ -393,7 +450,7 @@ def listar():
     return jsonify(eventos=evs, agendas=agendas)
 
 
-def ler_evento():
+def ler_evento(repeticoes=REPETE):
     d = corpo()
     titulo = str(d.get("titulo", "")).strip()[:200]
     if not titulo:
@@ -409,7 +466,7 @@ def ler_evento():
     if fim < ini or (not inteiro and fim == ini):
         raise Falha("O fim precisa ser depois do início.")
     repete = d.get("repete") or ""
-    if repete not in REPETE:
+    if repete not in repeticoes:
         raise Falha("Repetição inválida.")
     return (titulo, int(inteiro), ini.isoformat()[:16], fim.isoformat()[:16], repete,
             str(d.get("local", "")).strip()[:300], str(d.get("notas", "")).strip()[:4000],
@@ -442,6 +499,123 @@ def apagar(id_):
     db().execute("DELETE FROM eventos WHERE id=?", (id_,))
     db().commit()
     return jsonify(ok=True)
+
+
+# ---------- eventos do Google ----------
+def agenda_google(id_):
+    a = db().execute("SELECT id,url FROM agendas WHERE id=? AND url LIKE 'google:%'", (id_,)).fetchone()
+    chave = config("google")
+    if not a or not chave:
+        raise Falha("Essa agenda não está mais ligada para edição.")
+    if config(f"gpapel:{id_}") not in ("writer", "owner"):
+        raise Falha("O robô só pode ver essa agenda. No Google Agenda, mude a permissão dele para Fazer alterações nos eventos.")
+    return a["url"][7:], chave
+
+
+def depois_de_mudar(id_, agenda, *itens):
+    """O Google já gravou: mostra na hora e depois busca o resto que tiver mudado."""
+    c = db()
+    with google_trava:
+        for i in itens:
+            gcal.guardar(c, id_, i)
+        regravar(c, id_)
+        c.commit()
+    try:
+        ler_google(c, id_, agenda)
+    except Falha:
+        c.rollback()
+
+
+def alvo_google(id_, evento, agenda, chave, serie, ocorrencia):
+    itens = gcal.itens_de(db(), id_)
+    i = itens.get(evento)
+    if not i:
+        raise Falha("Esse evento não existe mais no Google.")
+    if serie:
+        i = itens.get(i.get("recurringEventId")) or i
+    if not gcal.editavel(i):
+        raise Falha("Esse evento é de outra pessoa. Só quem criou pode mudar.")
+    return gcal.achar_data(chave, agenda, evento, ocorrencia) if i.get("recurrence") and not serie else i
+
+
+def caminho_google(i):
+    return "/" + quote(i["id"], safe="")
+
+
+@app.post("/api/google/<id_>/eventos")
+def criar_google(id_):
+    agenda, chave = agenda_google(id_)
+    i = gcal.chamar(chave, "POST", agenda, params=dict(sendUpdates="none"), corpo=gcal.novo(ler_evento()))
+    depois_de_mudar(id_, agenda, i)
+    return jsonify(id=i["id"]), 201
+
+
+@app.put("/api/google/<id_>/eventos/<evento>")
+def editar_google(id_, evento):
+    agenda, chave = agenda_google(id_)
+    d, v = corpo(), ler_evento(REPETE | {gcal.MANTER})
+    i = alvo_google(id_, evento, agenda, chave, bool(d.get("serie")), d.get("ocorrencia"))
+    m = gcal.mudancas(i, v, limpar)
+    if m:
+        depois_de_mudar(id_, agenda, gcal.chamar(chave, "PATCH", agenda, caminho_google(i), dict(sendUpdates="none"), m))
+    return jsonify(ok=True)
+
+
+@app.delete("/api/google/<id_>/eventos/<evento>")
+def apagar_google(id_, evento):
+    agenda, chave = agenda_google(id_)
+    d = corpo()
+    i = alvo_google(id_, evento, agenda, chave, bool(d.get("serie")), d.get("ocorrencia"))
+    try:
+        gcal.chamar(chave, "DELETE", agenda, caminho_google(i), dict(sendUpdates="none"))
+    except Falha as e:
+        if e.codigo not in (404, 410):                  # já tinha sido apagado
+            raise
+    depois_de_mudar(id_, agenda, {**i, "status": "cancelled"})
+    return jsonify(ok=True)
+
+
+@app.get("/api/google")
+def ver_google():
+    chave = config("google")
+    return jsonify(robo=json.loads(chave)["client_email"] if chave else None)
+
+
+@app.post("/api/google")
+def ligar_google():
+    d = corpo()
+    chave, pedida = gcal.ler_chave(str(d.get("chave", ""))), str(d.get("agenda", "")).strip()
+    linhas = {}                                         # agenda do Google -> linha que já existe aqui
+    for a in db().execute("SELECT id,url FROM agendas").fetchall():
+        g_id = a["url"][7:] if a["url"].startswith("google:") else gcal.agenda_do_ical(a["url"])
+        if g_id:
+            linhas[g_id.lower()] = a["id"]
+    candidatas = [pedida.lower()] if pedida else list(linhas)
+    if not candidatas:
+        return erro("Escreva o seu Gmail, para eu saber qual agenda abrir.")
+    certas, problema = [], None
+    for g_id in candidatas:
+        try:
+            if gcal.papel(chave, g_id) in ("writer", "owner"):
+                certas.append(g_id)
+            else:
+                problema = problema or Falha("O robô só pode ver essa agenda. No Google Agenda, mude a permissão dele para Fazer alterações nos eventos.")
+        except Falha as e:
+            problema = e
+    if not certas:
+        raise problema
+    gravar(db(), "google", chave)
+    for g_id in certas:
+        id_ = linhas.get(g_id)
+        if id_:                                         # a mesma agenda deixa de ser só leitura, sem duplicar
+            db().execute("UPDATE agendas SET url=?, erro=NULL WHERE id=?", ("google:" + g_id, id_))
+        else:
+            id_ = secrets.token_hex(8)
+            db().execute("INSERT INTO agendas VALUES(?,?,?,?,NULL,NULL,NULL,NULL)", (id_, "Google", "google:" + g_id, "azul"))
+        esquecer_google(db(), id_)
+        db().commit()
+        ler_google(db(), id_, g_id)
+    return jsonify(ligadas=len(certas)), 201
 
 
 # ---------- tarefas e painel ----------
@@ -630,7 +804,8 @@ def copia(c):
     try:
         d = sqlite3.connect(tmp)
         c.backup(d)
-        d.executescript("DELETE FROM sessoes; DELETE FROM avisados; UPDATE agendas SET ics=NULL,lido=NULL,tentado=NULL;")
+        d.executescript("DELETE FROM sessoes; DELETE FROM avisados; UPDATE agendas SET ics=NULL,lido=NULL,tentado=NULL;"
+                        "DELETE FROM google_itens; DELETE FROM config WHERE chave='google' OR chave GLOB 'g*:*';")
         d.execute("PRAGMA journal_mode=DELETE")
         d.execute("VACUUM")
         d.close()
@@ -753,6 +928,9 @@ def conectar_agenda():
 @app.delete("/api/agendas/<id_>")
 def desconectar(id_):
     db().execute("DELETE FROM agendas WHERE id=?", (id_,))
+    esquecer_google(db(), id_)
+    if not db().execute("SELECT 1 FROM agendas WHERE url LIKE 'google:%'").fetchone():
+        db().execute("DELETE FROM config WHERE chave='google'")        # sem uso, a chave não fica guardada
     db().commit()
     lidos.pop(id_, None)
     return jsonify(ok=True)

@@ -1,6 +1,6 @@
 # hub-pessoal
 
-Página inicial com calendário pessoal: login por senha, eventos próprios, leitura de agendas iCal (Google, iCloud) e link para assinar no celular.
+Página inicial com calendário pessoal: login por senha, eventos próprios, edição do Google Agenda, leitura de agendas iCal (iCloud e outras) e link para assinar no celular.
 
 - `app/`: servidor (Flask + SQLite) e página
 - `caddy/`: HTTPS
@@ -10,7 +10,7 @@ Página inicial com calendário pessoal: login por senha, eventos próprios, lei
 
 **Tudo que entra na `main` vai para o ar em até 5 minutos.** Para pausar, na VPS: `sudo systemctl disable --now hub-atualizar.timer`.
 
-Senha, eventos e agendas ficam só na VPS, nunca aqui. Esqueceu a senha? No Azure Cloud Shell, rode `bash link` neste repositório para criar outra.
+Senha, eventos, agendas e a chave do Google ficam só na VPS, nunca aqui. Esqueceu a senha? No Azure Cloud Shell, rode `bash link` neste repositório para criar outra.
 
 Pelo Azure Cloud Shell, com este repositório clonado em `x`:
 

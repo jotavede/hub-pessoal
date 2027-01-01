@@ -85,6 +85,7 @@
 <dialog id="d-evento" aria-labelledby="ev-cab">
   <form id="f-evento" novalidate>
     <div class="topo"><h2 id="ev-cab">Novo evento</h2><button type="button" class="icone fechar" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="icones.svg#close"/></svg></button></div>
+    <fieldset id="ev-alcance" hidden><legend>Este evento se repete. Mudar:</legend><div class="opcoes"><label><input type="radio" name="alcance" value="dia">Só este dia</label><label><input type="radio" name="alcance" value="serie">Todas as datas</label></div><p class="dica" id="ev-alcance-dica" hidden>As datas abaixo são as do primeiro dia da série.</p></fieldset>
     <label for="ev-titulo">Nome</label>
     <input id="ev-titulo" maxlength="200" autocomplete="off">
     <label class="marca"><input type="checkbox" id="ev-inteiro"> Dia inteiro</label>
@@ -96,13 +97,15 @@
       <div><label for="ev-d2">Termina</label><input id="ev-d2" type="date"></div>
       <div class="hora"><label for="ev-h2">Hora</label><input id="ev-h2" type="time"></div>
     </div>
-    <label for="ev-repete">Repete</label>
-    <select id="ev-repete"><option value="">Não repete</option><option value="DAILY">Todo dia</option><option value="WEEKLY">Toda semana</option><option value="MONTHLY">Todo mês</option><option value="YEARLY">Todo ano</option></select>
+    <div id="ev-repete-bloco"><label for="ev-repete">Repete</label>
+    <select id="ev-repete"><option value="">Não repete</option><option value="DAILY">Todo dia</option><option value="WEEKLY">Toda semana</option><option value="MONTHLY">Todo mês</option><option value="YEARLY">Todo ano</option><option value="MANTER" hidden disabled>Personalizada (feita no Google)</option></select></div>
     <p class="dica" id="ev-serie" hidden>Este evento se repete. A mudança vale para todas as datas.</p>
     <label for="ev-local">Local</label>
     <input id="ev-local" maxlength="300" autocomplete="off">
     <label for="ev-notas">Notas</label>
     <textarea id="ev-notas" rows="3" maxlength="4000"></textarea>
+    <div id="ev-onde-bloco"><label for="ev-onde">Salvar em</label><select id="ev-onde"></select></div>
+    <p class="dica" id="ev-convidados" hidden>Os convidados não recebem aviso do que você mudar por aqui.</p>
     <p class="erro" id="ev-erro" role="alert"></p>
     <div class="rodape"><button type="button" id="ev-apagar" class="perigo"><svg class="ic" aria-hidden="true"><use href="icones.svg#trash"/></svg><span>Apagar</span></button><button class="forte">Salvar evento</button></div>
   </form>
@@ -119,7 +122,7 @@
   <label for="cor-livre">Outra cor</label>
   <input id="cor-livre" type="color">
   <p class="dica">Cores escuras são clareadas para dar leitura.</p>
-  <fieldset><legend>Fundo</legend><div id="tons"><label><input type="radio" name="tom" value="preto">Preto</label><label><input type="radio" name="tom" value="tingido">Com a cor</label></div></fieldset>
+  <fieldset><legend>Fundo</legend><div id="tons" class="opcoes"><label><input type="radio" name="tom" value="preto">Preto</label><label><input type="radio" name="tom" value="tingido">Com a cor</label></div></fieldset>
   <p class="erro" id="cor-erro" role="alert"></p>
 </dialog>
 
@@ -146,6 +149,24 @@
       <button class="forte">Conectar agenda</button>
     </form>
     <p class="dica">Usa só o calendário do iPhone? No app Calendário, toque no “i” ao lado do calendário, ative “Calendário Público” e cole o link aqui. Quem tiver esse link consegue ver o calendário.</p>
+  </details>
+
+  <details id="aj-google">
+    <summary><svg class="ic" aria-hidden="true"><use href="icones.svg#pencil"/></svg><span>Editar o Google por aqui</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
+    <p id="go-estado" hidden></p>
+    <div id="go-passos">
+      <p>Envie a chave do robô, o arquivo <strong>.json</strong> que você baixou do Google Cloud.</p>
+      <p class="dica">A agenda precisa estar compartilhada com o e-mail do robô, com a permissão “Fazer alterações nos eventos”.</p>
+    </div>
+    <form id="f-google" novalidate>
+      <label for="go-arquivo">Arquivo da chave</label>
+      <input id="go-arquivo" type="file" accept=".json,application/json">
+      <label for="go-agenda">Seu Gmail <span id="go-opcional">(só se a agenda ainda não aparece aqui)</span></label>
+      <input id="go-agenda" type="email" autocomplete="email" spellcheck="false">
+      <p class="erro" id="go-erro" role="alert"></p>
+      <button class="forte">Ligar a edição</button>
+    </form>
+    <p class="dica">A chave fica só na sua VPS e não entra nos backups.</p>
   </details>
 
   <details>
@@ -195,7 +216,7 @@
     <summary><svg class="ic" aria-hidden="true"><use href="icones.svg#save"/></svg><span>Backup</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
     <p id="bk-local"></p><p id="bk-fora"></p>
     <a class="botao" href="/api/backup/arquivo" download><svg class="ic" aria-hidden="true"><use href="icones.svg#download"/></svg><span>Baixar uma cópia agora</span></a>
-    <p class="dica">A cópia tem seus eventos, tarefas e o endereço secreto da sua agenda. Guarde só para você.</p>
+    <p class="dica">A cópia tem os eventos criados só aqui, as tarefas e o endereço secreto da agenda, se houver. Guarde só para você.</p>
   </details>
   <p class="dica" id="versao"></p>
   <div class="rodape"><button type="button" id="sair"><svg class="ic" aria-hidden="true"><use href="icones.svg#logout"/></svg><span>Sair deste aparelho</span></button><button type="button" id="ag-agora"><svg class="ic" aria-hidden="true"><use href="icones.svg#reload"/></svg><span>Atualizar agora</span></button></div>
