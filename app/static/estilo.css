@@ -260,3 +260,8 @@ dl{margin:8px 0 0}dl div{display:flex;justify-content:space-between;gap:16px;pad
 #f-agenda .forte,#f-senha .forte{margin-top:16px}
 #ev-mais{margin-top:16px;border:0;border-top:1px solid var(--linha)}#ev-mais label:first-child{margin-top:4px}
 #aj-menu small{line-height:1.5}
+/* prazos */
+#tarefas li small{display:block;font-size:14px;line-height:1.35;color:var(--apagado)}#tarefas li small.erro{color:var(--erro);margin:0}
+#tarefas li label{padding:6px 0}
+.atalhos{display:flex;gap:8px;margin-top:12px}.atalhos button{flex:1;padding:0 8px;font-size:15px}
+#ta-cab:focus{outline:none}

@@ -31,6 +31,20 @@ const casos = [
   ['virada 31/12 meia-noite', 'Virada|2027-01-01T00:00|2027-01-01T01:00'],
   ['sexta 14h', '|2027-01-01T14:00|2027-01-01T15:00'],
   ['reunião das 2 às 4 da tarde amanhã', 'Reunião|2026-12-29T14:00|2026-12-29T16:00'],
+  ['entregar trabalho até sexta', 'tarefa Entregar trabalho|2027-01-01'],
+  ['entregar o TCC até 15/01 às 18h', 'tarefa Entregar o TCC|2027-01-15T18:00'],
+  ['até amanhã pagar a fatura', 'tarefa Pagar a fatura|2026-12-29'],
+  ['enviar relatório até 17h', 'tarefa Enviar relatório|2026-12-28T17:00'],
+  ['enviar relatório até as 9h', 'tarefa Enviar relatório|2026-12-29T09:00'],
+  ['conta de luz vence dia 10', 'tarefa Conta de luz|2027-01-10'],
+  ['matrícula prazo: 5 de fevereiro', 'tarefa Matrícula|2027-02-05'],
+  ['ler capítulo 3 até quarta', 'tarefa Ler capítulo 3|2026-12-30'],
+  ['lista de exercícios até a próxima segunda', 'tarefa Lista de exercícios|2026-12-28'],
+  ['artigo até meia-noite', 'tarefa Artigo|2026-12-28T23:59'],
+  ['aula 18h até 22h', 'Aula|2026-12-28T18:00|2026-12-28T22:00'],
+  ['aula das 9 até as 11h quarta', 'Aula|2026-12-30T09:00|2026-12-30T11:00'],
+  ['contar até 10', 'tarefa Contar até 10'],
+  ['ir até a casa da mãe', 'tarefa Ir até a casa da mãe'],
   ['comprar 2 pães', 'tarefa Comprar 2 pães'],
   ['pedir segunda via do boleto', 'tarefa Pedir segunda via do boleto'],
   ['ler capítulo 3 de história', 'tarefa Ler capítulo 3 de história'],
@@ -42,7 +56,7 @@ const casos = [
 ];
 let ruins = 0;
 for (const [f, certo] of casos) {
-  const r = entender(f, agora), veio = r.tipo === 'tarefa' ? 'tarefa ' + r.titulo : [r.titulo, r.inicio, r.fim, r.repete].filter((x, i) => i < 3 || x).join('|');
+  const r = entender(f, agora), veio = r.tipo === 'tarefa' ? 'tarefa ' + r.titulo + (r.prazo ? '|' + r.prazo : '') : [r.titulo, r.inicio, r.fim, r.repete].filter((x, i) => i < 3 || x).join('|');
   if (veio !== certo) { ruins++; console.log(`X "${f}"\n   veio  ${veio}\n   certo ${certo}`); }
 }
 console.log(`${casos.length - ruins} de ${casos.length} certos`); process.exit(ruins ? 1 : 0);

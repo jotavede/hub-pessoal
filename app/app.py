@@ -53,6 +53,7 @@ def criar_banco():
         CREATE TABLE IF NOT EXISTS agendas(id TEXT PRIMARY KEY, nome TEXT, url TEXT, cor TEXT,
           ics BLOB, lido REAL, tentado REAL, erro TEXT);
         CREATE TABLE IF NOT EXISTS tarefas(id TEXT PRIMARY KEY, titulo TEXT, foco TEXT, feita TEXT, criada REAL);
+        CREATE TABLE IF NOT EXISTS prazos(tarefa TEXT PRIMARY KEY, quando TEXT, definido REAL);
         CREATE TABLE IF NOT EXISTS aparelhos(endpoint TEXT PRIMARY KEY, dados TEXT, criado REAL);
         CREATE TABLE IF NOT EXISTS google_itens(agenda TEXT, id TEXT, serie TEXT, json TEXT, PRIMARY KEY(agenda,id));
         CREATE TABLE IF NOT EXISTS avisados(chave TEXT PRIMARY KEY, quando REAL);
@@ -627,9 +628,14 @@ def hoje():
 def painel():
     d = date.fromisoformat(hoje())
     evs, _ = juntar(db(), d, d + timedelta(days=8))
-    ts = db().execute("SELECT id,titulo,foco,feita FROM tarefas WHERE feita IS NULL OR feita=? ORDER BY criada", (hoje(),))
-    return jsonify(eventos=evs, tarefas=[dict(id=t["id"], titulo=t["titulo"], foco=t["foco"] == hoje(),
-                                              feita=bool(t["feita"])) for t in ts])
+    ts = db().execute("SELECT t.*,p.quando FROM tarefas t LEFT JOIN prazos p ON p.tarefa=t.id"
+                      " WHERE feita IS NULL OR feita=? ORDER BY criada", (hoje(),))
+    saida = []
+    for t in ts:                                        # no dia do prazo a tarefa sobe sozinha e fica até ser feita
+        vence = bool(t["quando"]) and t["quando"][:10] <= hoje()
+        saida.append(dict(id=t["id"], titulo=t["titulo"], foco=vence or t["foco"] == hoje(), vence=vence,
+                          prazo=t["quando"], feita=bool(t["feita"])))
+    return jsonify(eventos=evs, tarefas=saida)
 
 
 def em_foco():
@@ -643,9 +649,28 @@ def titulo_tarefa(d):
     return t
 
 
+def gravar_prazo(id_, p):
+    if not p:
+        db().execute("DELETE FROM prazos WHERE tarefa=?", (id_,))
+        return
+    try:
+        q = (datetime if "T" in p else date).fromisoformat(p)
+        if isinstance(q, datetime) and q.tzinfo:
+            raise ValueError
+    except (TypeError, ValueError):
+        raise Falha("Confira a data do prazo.")
+    p = q.isoformat()[:16]
+    antes = db().execute("SELECT quando FROM prazos WHERE tarefa=?", (id_,)).fetchone()
+    if not antes or antes["quando"] != p:
+        db().execute("INSERT OR REPLACE INTO prazos VALUES(?,?,?)", (id_, p, time.time()))
+
+
 @app.post("/api/tarefas")
 def criar_tarefa():
-    t, id_, foco = titulo_tarefa(corpo()), secrets.token_hex(12), em_foco() < FOCO_MAX
+    d = corpo()
+    # com prazo, ela aparece no dia certo e não ocupa um dos destaques de hoje
+    t, id_, foco = titulo_tarefa(d), secrets.token_hex(12), not d.get("prazo") and em_foco() < FOCO_MAX
+    gravar_prazo(id_, d.get("prazo"))
     db().execute("INSERT INTO tarefas VALUES(?,?,?,NULL,?)", (id_, t, hoje() if foco else None, time.time()))
     db().commit()
     return jsonify(id=id_, foco=foco), 201
@@ -667,6 +692,8 @@ def editar_tarefa(id_):
         if d["foco"] and foco != hoje() and em_foco() >= FOCO_MAX:
             raise Falha("Você já tem 3 em destaque. Conclua uma ou tire o destaque dela.")
         foco = hoje() if d["foco"] else None
+    if "prazo" in d:
+        gravar_prazo(id_, d["prazo"])
     db().execute("UPDATE tarefas SET titulo=?,foco=?,feita=? WHERE id=?", (titulo, foco, feita, id_))
     db().commit()
     return jsonify(ok=True)
@@ -675,6 +702,7 @@ def editar_tarefa(id_):
 @app.delete("/api/tarefas/<id_>")
 def apagar_tarefa(id_):
     db().execute("DELETE FROM tarefas WHERE id=?", (id_,))
+    db().execute("DELETE FROM prazos WHERE tarefa=?", (id_,))
     db().commit()
     return jsonify(ok=True)
 
@@ -782,8 +810,35 @@ def a_avisar(evs, agora, minutos):
     return saida
 
 
+def prazos_a_avisar(ts, agora, minutos):
+    """Véspera às 18h, no dia às 8h e, se tiver hora, 1 hora antes. Nada logo depois de a pessoa criar a tarefa."""
+    saida, dia = [], agora.date()
+    for rotulo, alvo, de, ate in (("Vence amanhã", dia + timedelta(days=1), 18, 22), ("Vence hoje", dia, 8, 12)):
+        inicio = datetime(dia.year, dia.month, dia.day, de)
+        nomes = [t["titulo"] for t in ts if t["quando"][:10] == alvo.isoformat() and t["definido"] < inicio]
+        if nomes and de <= agora.hour < ate:
+            saida.append((f"prazo|{rotulo}|{dia}", rotulo, ", ".join(nomes)))
+    for t in ts:
+        if "T" not in t["quando"]:
+            continue
+        q = datetime.fromisoformat(t["quando"])
+        falta = (q - agora).total_seconds() / 60
+        antes = 60 if (q - t["definido"]).total_seconds() > 3600 else minutos
+        if -2 < falta <= antes:
+            n = max(0, int(-(-falta // 1)))
+            saida.append((f"prazo|{t['id']}|{t['quando']}", t["titulo"],
+                          ("Vence agora" if not n else "Vence em 1 hora" if n == 60 else f"Vence em {n} min") + f", às {t['quando'][11:]}"))
+    return saida
+
+
+def tarefas_com_prazo(c):
+    return [dict(t, definido=datetime.fromtimestamp(t["definido"], FUSO).replace(tzinfo=None)) for t in c.execute(
+        "SELECT t.id,titulo,quando,definido FROM tarefas t JOIN prazos p ON p.tarefa=t.id WHERE feita IS NULL").fetchall()]
+
+
 def lembrar(c, evs, agora):
-    for chave, titulo, texto in a_avisar(evs, agora, int(config("minutos", c) or 10)):
+    minutos = int(config("minutos", c) or 10)
+    for chave, titulo, texto in a_avisar(evs, agora, minutos) + prazos_a_avisar(tarefas_com_prazo(c), agora, minutos):
         if c.execute("SELECT 1 FROM avisados WHERE chave=?", (chave,)).fetchone():
             continue
         if avisar(c, titulo[:120], texto[:300]):        # se nenhum recebeu, tenta de novo na próxima volta

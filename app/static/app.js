@@ -77,7 +77,7 @@ function abrirHub() { $('porta').hidden = true; $('hub').hidden = false; mostrar
 /* ---- telas: início (endereço limpo) e #calendario, para o botão voltar do aparelho funcionar ---- */
 function mostrarTela() {
   const cal = location.hash === '#calendario'; $('inicio').hidden = cal; $('tela-cal').hidden = !cal;
-  document.title = cal ? 'Calendário' : 'Hub'; dataDeHoje(); acender();
+  document.title = cal ? 'Calendário' : 'Hub'; dataDeHoje(); cal ? desenhar() : acender();
 }
 addEventListener('hashchange', () => {
   if ($('hub').hidden || location.hash.includes('codigo=')) return;
@@ -108,7 +108,9 @@ async function carregar(agora) {
   } catch (e) { if (n === pedido && !$('hub').hidden) { $('aviso').dataset.rede = 1; avisar(e.message, true); } }
 }
 const ultimoDia = e => { const f = e.fim.slice(0, 10); return !e.diaInteiro && e.fim.endsWith('T00:00') && f > e.inicio.slice(0, 10) ? mais(f, -1) : f; };
-const noDia = s => eventos.filter(e => e.inicio.slice(0, 10) <= s && ultimoDia(e) >= s);
+// tarefas com prazo também aparecem no calendário, no dia em que vencem
+const noDia = s => [...tarefas.filter(t => !t.feita && t.prazo?.slice(0, 10) === s).map(t => ({ tarefa: t, titulo: t.titulo, inicio: t.prazo, fim: t.prazo, diaInteiro: true, local: '', cor: 'verde' })),
+  ...eventos.filter(e => e.inicio.slice(0, 10) <= s && ultimoDia(e) >= s)];
 
 function desenhar() {
   const foco = document.activeElement?.dataset?.dia, { ini, semanas } = limites();
@@ -145,6 +147,7 @@ function acender() {
   }));
 }
 function quando(e, q) {
+  if (e.tarefa) return e.inicio.length > 10 ? `Até ${e.inicio.slice(11)}` : 'Prazo';
   if (e.diaInteiro) return 'Dia todo';
   const a = e.inicio.slice(0, 10), b = ultimoDia(e);
   if (a === b) return e.inicio === e.fim ? e.inicio.slice(11) : `${e.inicio.slice(11)}\u2013${e.fim.slice(11)}`;
@@ -152,8 +155,8 @@ function quando(e, q) {
 }
 function item(e, texto) {
   const t = h('strong', {}, h('span', {}, e.titulo)); if (e.local) t.append(h('small', {}, icone('map-pin'), h('span', {}, e.local)));
-  const nome = assunto(e.titulo); if (nome) t.prepend(icone(nome)); t.classList.toggle('com-ic', !!nome);
-  const b = h('button', { type: 'button', onclick: () => e.editavel ? abrirEvento(e) : verEvento(e) }, h('time', { textContent: texto }), t);
+  const nome = e.tarefa ? 'checkbox-on' : assunto(e.titulo); if (nome) t.prepend(icone(nome)); t.classList.toggle('com-ic', !!nome);
+  const b = h('button', { type: 'button', onclick: () => e.tarefa ? abrirTarefa(e.tarefa) : e.editavel ? abrirEvento(e) : verEvento(e) }, h('time', { textContent: texto }), t);
   b.dataset.cor = e.cor; return h('li', {}, b);
 }
 function desenharDia() {
@@ -183,7 +186,7 @@ $('calendario').addEventListener('touchend', e => {
 
 /* ---- agora ---- */
 async function carregarPainel() {
-  try { const d = await api('painel'); if ($('hub').hidden) return; perto = d.eventos; tarefas = d.tarefas; desenharAgora(); desenharTarefas(); } catch { /* o calendário já mostra o aviso de conexão */ }
+  try { const d = await api('painel'); if ($('hub').hidden) return; perto = d.eventos; tarefas = d.tarefas; desenharAgora(); desenharTarefas(); if (!$('tela-cal').hidden) desenhar(); } catch { /* o calendário já mostra o aviso de conexão */ }
 }
 const instante = s => new Date(s).getTime();
 function falta(ms) {
@@ -221,7 +224,7 @@ setInterval(() => { if (!document.hidden && !$('hub').hidden) { dataDeHoje(); de
 function lerRapida() {
   const v = $('rapida').value; if (!v.trim()) return $('rapida-leitura').textContent = '';
   const r = entender(v), rep = { DAILY: ', todo dia', WEEKLY: ', toda semana', MONTHLY: ', todo mês', YEARLY: ', todo ano' }[r.repete] || '';
-  $('rapida-leitura').textContent = r.tipo === 'tarefa' ? 'Tarefa. Com dia ou hora, vira evento.'
+  $('rapida-leitura').textContent = r.tipo === 'tarefa' ? (r.prazo ? `Tarefa, prazo ${dizerPrazo(r.prazo)}.` : 'Tarefa. Para dar prazo, escreva “até sexta”.')
     : `Evento: ${r.inicio.slice(0, 10) === hoje ? 'hoje' : longa(r.inicio)}, ${r.diaInteiro ? 'dia todo' : `${r.inicio.slice(11)} às ${r.fim.slice(11)}`}${rep}${r.titulo ? '' : '. Falta o nome.'}`;
 }
 $('rapida').oninput = lerRapida;
@@ -232,8 +235,8 @@ $('f-rapida').onsubmit = async e => {
   b.disabled = true;
   try {
     if (r.tipo === 'tarefa') {
-      const t = await api('tarefas', 'POST', { titulo: r.titulo });
-      avisar(t.foco ? `Tarefa de hoje: ${r.titulo}` : `Tarefa guardada: ${r.titulo}. Os 3 destaques de hoje já estão cheios.`); carregarPainel();
+      const t = await api('tarefas', 'POST', { titulo: r.titulo, prazo: r.prazo });
+      avisar(r.prazo ? `Tarefa: ${r.titulo}. Prazo ${dizerPrazo(r.prazo)}.` : t.foco ? `Tarefa de hoje: ${r.titulo}` : `Tarefa guardada: ${r.titulo}. Os 3 destaques de hoje já estão cheios.`); carregarPainel();
     } else {
       const onde = $('ev-onde').value || 'hub'; await criarEm(onde, r); avisar(`Evento criado${nomeDestino(onde)}: ${r.titulo}, ${longa(r.inicio)}`);
       const mesAntes = mes; irPara(r.inicio.slice(0, 10)); if (mes === mesAntes) carregar();
@@ -244,19 +247,43 @@ $('f-rapida').onsubmit = async e => {
 
 /* ---- tarefas ---- */
 async function mudarTarefa(id, d) { try { await api('tarefas/' + id, d ? 'PUT' : 'DELETE', d); } catch (e) { avisar(e.message); } await carregarPainel(); }
+function dizerPrazo(p) {
+  const d = p.slice(0, 10), h = p.slice(11), dias = Math.round((data(d) - data(hoje)) / 864e5);
+  const q = dias === 0 ? 'hoje' : dias === 1 ? 'amanhã' : dias === -1 ? 'ontem' : dias > 1 && dias < 7 ? fmt({ weekday: 'long' })(d) : curta(d).replaceAll('.', '').replaceAll(' de ', ' ');
+  return q + (h ? ` às ${h}` : '');
+}
+const atrasada = t => !!t.prazo && !t.feita && (t.prazo.length > 10 ? instante(t.prazo) < Date.now() : t.prazo < hoje);
 function linhaTarefa(t) {
   const c = h('input', { type: 'checkbox', checked: t.feita, onchange: () => mudarTarefa(t.id, { feita: c.checked }) });
-  const li = h('li', { className: t.feita ? 'feita' : '' }, h('label', {}, c, h('span', { textContent: t.titulo }), ...(assunto(t.titulo) ? [icone(assunto(t.titulo))] : [])));
-  if (!t.feita) {
-    const e = h('button', { type: 'button', className: 'icone' + (t.foco ? ' cheia' : ''), onclick: () => mudarTarefa(t.id, { foco: !t.foco }) }, icone('star'));
-    e.setAttribute('aria-label', t.foco ? `Tirar de hoje: ${t.titulo}` : `Colocar em hoje: ${t.titulo}`); e.title = t.foco ? 'Tirar de hoje' : 'Colocar em hoje'; li.append(e);
-  }
-  if (!t.foco || t.feita) { const x = h('button', { type: 'button', className: 'icone', title: 'Apagar', onclick: () => { if (x.dataset.certeza) return mudarTarefa(t.id); x.dataset.certeza = 1; x.classList.add('perigo'); avisar('Toque de novo na lixeira para apagar.'); } }, icone('trash')); x.setAttribute('aria-label', `Apagar: ${t.titulo}`); li.append(x); }
-  return li;
+  const nome = h('span', {}, t.titulo); if (t.prazo && !t.feita) nome.append(h('small', { className: atrasada(t) ? 'erro' : '', textContent: (atrasada(t) ? 'Atrasada, ' : 'Até ') + dizerPrazo(t.prazo) }));
+  const li = h('li', { className: t.feita ? 'feita' : '' }, h('label', {}, c, nome, ...(assunto(t.titulo) ? [icone(assunto(t.titulo))] : [])));
+  const botao = (ic, rotulo, dica, fn) => { const b = h('button', { type: 'button', className: 'icone', title: dica, onclick: fn }, icone(ic)); b.setAttribute('aria-label', `${rotulo}: ${t.titulo}`); li.append(b); return b; };
+  if (t.feita) { const x = botao('trash', 'Apagar', 'Apagar', () => { if (x.dataset.certeza) return mudarTarefa(t.id); x.dataset.certeza = 1; x.classList.add('perigo'); avisar('Toque de novo para apagar.'); }); return li; }
+  // a que vence hoje já está aqui pelo prazo, então não precisa de estrela
+  if (!t.vence) botao('star', t.foco ? 'Tirar de hoje' : 'Colocar em hoje', t.foco ? 'Tirar de hoje' : 'Colocar em hoje', () => mudarTarefa(t.id, { foco: !t.foco })).classList.toggle('cheia', t.foco);
+  botao('pencil', 'Editar', 'Editar', () => abrirTarefa(t)); return li;
 }
+let tarefaAberta = null;
+function abrirTarefa(t) {
+  tarefaAberta = t; $('ta-titulo').value = t.titulo; $('ta-dia').value = t.prazo?.slice(0, 10) || ''; $('ta-hora').value = t.prazo?.slice(11) || '';
+  $('ta-erro').textContent = ''; rotular($('ta-apagar'), 'Apagar'); delete $('ta-apagar').dataset.certeza; $('d-tarefa').showModal(); $('ta-cab').tabIndex = -1; $('ta-cab').focus();
+}
+document.querySelectorAll('[data-prazo]').forEach(b => { b.onclick = () => { const n = b.dataset.prazo; $('ta-dia').value = n ? mais(hoje, +n) : ''; if (!n) $('ta-hora').value = ''; }; });
+$('f-tarefa').onsubmit = e => {
+  e.preventDefault();
+  enviar(e.target.querySelector('.forte'), $('ta-erro'), async () => {
+    const d = $('ta-dia').value, hr = $('ta-hora').value; if (hr && !d) throw new Error('Escolha também o dia do prazo.');
+    await api('tarefas/' + tarefaAberta.id, 'PUT', { titulo: $('ta-titulo').value, prazo: d ? d + (hr ? 'T' + hr : '') : null }); $('d-tarefa').close(); await carregarPainel();
+  });
+};
+$('ta-apagar').onclick = e => {
+  const b = e.currentTarget; if (!b.dataset.certeza) { b.dataset.certeza = 1; rotular(b, 'Apagar mesmo?'); return; }
+  enviar(b, $('ta-erro'), async () => { await api('tarefas/' + tarefaAberta.id, 'DELETE'); $('d-tarefa').close(); await carregarPainel(); });
+};
 let tinhaFoco = null;
 function desenharTarefas() {
-  const foco = tarefas.filter(t => t.foco).sort((a, b) => a.feita - b.feita), resto = tarefas.filter(t => !t.foco).sort((a, b) => a.feita - b.feita), abertas = resto.filter(t => !t.feita).length;
+  const ordem = (a, b) => a.feita - b.feita || (a.prazo || '9').localeCompare(b.prazo || '9');   // quem vence antes vem primeiro
+  const foco = tarefas.filter(t => t.foco).sort(ordem), resto = tarefas.filter(t => !t.foco).sort(ordem), abertas = resto.filter(t => !t.feita).length;
   $('foco-lista').replaceChildren(...(foco.length ? foco.map(linhaTarefa) : [h('li', { className: 'vazio', textContent: abertas ? 'Toque na estrela para escolher até 3.' : 'Nenhuma tarefa.' })]));
   $('guardadas').hidden = !resto.length; $('guardadas').firstElementChild.querySelector('span').textContent = abertas ? `Guardadas (${abertas})` : 'Concluídas hoje';
   if (tinhaFoco !== !!foco.length) { tinhaFoco = !!foco.length; $('guardadas').open = !tinhaFoco; }

@@ -113,6 +113,21 @@
   </form>
 </dialog>
 
+<dialog id="d-tarefa" aria-labelledby="ta-cab">
+  <form id="f-tarefa" novalidate>
+    <div class="topo"><h2 id="ta-cab">Tarefa</h2><button type="button" class="icone fechar" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="icones.svg#close"/></svg></button></div>
+    <label for="ta-titulo">Nome</label>
+    <input id="ta-titulo" maxlength="300" autocomplete="off">
+    <div class="par">
+      <div><label for="ta-dia">Prazo</label><input id="ta-dia" type="date"></div>
+      <div><label for="ta-hora">Hora (opcional)</label><input id="ta-hora" type="time"></div>
+    </div>
+    <div class="atalhos"><button type="button" data-prazo="0">Hoje</button><button type="button" data-prazo="1">Amanhã</button><button type="button" data-prazo="">Sem prazo</button></div>
+    <p class="erro" id="ta-erro" role="alert"></p>
+    <div class="rodape"><button type="button" id="ta-apagar" class="perigo"><svg class="ic" aria-hidden="true"><use href="icones.svg#trash"/></svg><span>Apagar</span></button><button class="forte">Salvar</button></div>
+  </form>
+</dialog>
+
 <dialog id="d-ver" aria-labelledby="ver-titulo">
   <div class="topo"><h2 id="ver-titulo"></h2><button type="button" class="icone fechar" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="icones.svg#close"/></svg></button></div>
   <p class="linha-ic"><svg class="ic" aria-hidden="true"><use href="icones.svg#clock"/></svg><span id="ver-quando"></span></p><p class="linha-ic" id="ver-local-linha"><svg class="ic" aria-hidden="true"><use href="icones.svg#map-pin"/></svg><span id="ver-local"></span></p><p id="ver-notas"></p><p class="dica" id="ver-origem"></p>
@@ -183,7 +198,7 @@
     <button type="button" id="lem-ligar" class="forte"><svg class="ic" aria-hidden="true"><use href="icones.svg#bell-ring"/></svg><span>Ativar neste aparelho</span></button>
     <label for="lem-minutos">Avisar antes</label>
     <select id="lem-minutos"><option value="0">Na hora</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option></select>
-    <p class="dica">Dia inteiro: aviso às 8h.</p>
+    <p class="dica">Dia inteiro: aviso às 8h. Prazos: véspera às 18h e no dia às 8h.</p>
     <p class="erro" id="lem-erro" role="alert"></p>
     <div class="lado"><button type="button" id="lem-teste" hidden><svg class="ic" aria-hidden="true"><use href="icones.svg#send"/></svg><span>Testar</span></button><button type="button" id="lem-desligar" class="perigo" hidden><svg class="ic" aria-hidden="true"><use href="icones.svg#bell-off"/></svg><span>Desativar</span></button></div>
   </section>

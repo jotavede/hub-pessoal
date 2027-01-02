@@ -9,7 +9,21 @@
   const DIA = `(${DIAS.join('|')})(?:-feira| feira)?`, NAO_DIA = '(?!\\s+(?:via|parte|vez|fase|chance|op[cç][aã]o))';
   const HORA = '(\\d{1,2})(?:\\s?h(?:oras?)?|:)?(\\d{2})?', PERIODO = '(?:\\s+(?:da|de)\\s+(manh[aã]|tarde|noite|madrugada))?';
 
+  // "até sexta", "prazo 10/01", "vence dia 10": tarefa com prazo. "18h até 22h" continua sendo a duração de um evento
+  const QUANDO = `(?:(?:[aà]s?|o|n[ao]|em|dia|pr[oó]xim[ao]) )*(?:hoje|amanh[aã]|depois de amanh[aã]|(?:${DIAS.join('|')})(?!\\p{L})|\\d{1,2}(?:/\\d|\\s?h|:\\d|[ºo]? de (?:${MESES.join('|')}))|meio[- ]dia|meia[- ]noite)|(?:o |no )?dia \\d`;
+  const PRAZO = new RegExp(`^(.*?)(?<![\\p{L}\\d])(?:com prazo|prazo|vence|at[eé])(?: at[eé]| para| em)?:? (?=${QUANDO})(.*)$`, 'iu');
   function entender(frase, agora = new Date()) {
+    const m = PRAZO.exec(frase.trim()), faixa = m && /\d{1,2}$/.test(m[1].trim()) && /^(?:[aà]s? )?\d{1,2}(?:\s?h|:)/i.test(m[2]);
+    if (m && !faixa && ler(m[1], agora).tipo === 'tarefa') {
+      const r = ler(`${m[1]} ${m[2]}`, agora);
+      if (r.tipo === 'evento' && !r.repete) {
+        let p = r.inicio; if (p.endsWith('T00:00')) p = iso(new Date(new Date(p) - 1)) + 'T23:59';   // até meia-noite é o fim do dia
+        return { tipo: 'tarefa', titulo: r.titulo, prazo: p };
+      }
+    }
+    return ler(frase, agora);
+  }
+  function ler(frase, agora) {
     let t = ` ${frase.trim()} `, dia = null, hora = null, fim = null, duracao = 60, repete = '', semana = false;
     const hoje = somar(agora, 0);
     const tirar = (padrao, fn) => { const m = re(padrao).exec(t); if (!m || fn(m) === false) return false; t = t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length); return true; };
