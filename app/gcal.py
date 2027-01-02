@@ -1,5 +1,5 @@
 """Conversa com o Google Agenda por uma conta de serviço (o "robô") e traduz os eventos dele."""
-import base64, json, os, re, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, json, re, threading, time, urllib.error, urllib.parse, urllib.request
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -8,9 +8,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 FUSO = ZoneInfo("America/Sao_Paulo")
-TESTE = os.environ.get("HUB_GOOGLE_TESTE") if os.environ.get("HUB_INSEGURO") == "1" else None
-TOKEN = f"{TESTE}/token" if TESTE else "https://oauth2.googleapis.com/token"
-API = f"{TESTE}/calendar/v3" if TESTE else "https://www.googleapis.com/calendar/v3"
+TOKEN = "https://oauth2.googleapis.com/token"
+API = "https://www.googleapis.com/calendar/v3"
 ESCOPO = "https://www.googleapis.com/auth/calendar.events"
 MANTER = "MANTER"                                       # repetição que o formulário do site não sabe representar
 
