@@ -22,6 +22,4 @@ Pelo Azure Cloud Shell, com este repositório clonado em `x`:
 
 Restaurar uma cópia, na VPS: `cd ~/hub && docker compose cp ARQUIVO.db.gz app:/tmp/b.gz && docker compose exec app python app.py restaurar /tmp/b.gz && docker compose restart app`.
 
-Testes: `node testes/rapida.test.js` e `node testes/icones.test.js`.
-
 Ícones: [Pixelarticons](https://github.com/halfmage/pixelarticons), licença MIT, em `app/static/icones.svg`.
