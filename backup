@@ -14,7 +14,7 @@ fi
 CHAVE="$(az storage account keys list -g $G -n "$CONTA" --query "[0].value" -o tsv)"
 az storage container create -n hub --account-name "$CONTA" --account-key "$CHAVE" -o none
 az storage account management-policy create -g $G --account-name "$CONTA" -o none --policy \
-  '{"rules":[{"enabled":true,"name":"apagar-antigos","type":"Lifecycle","definition":{"actions":{"baseBlob":{"delete":{"daysAfterModificationGreaterThan":90}}},"filters":{"blobTypes":["blockBlob"],"prefixMatch":["hub/"]}}}]}'
+  '{"rules":[{"enabled":true,"name":"apagar-antigos","type":"Lifecycle","definition":{"actions":{"baseBlob":{"delete":{"daysAfterModificationGreaterThan":365}}},"filters":{"blobTypes":["blockBlob"],"prefixMatch":["hub/"]}}}]}'
 echo "2/3 Criando um acesso que só deixa a VPS acrescentar cópias"
 SAS="$(az storage container generate-sas -n hub --account-name "$CONTA" --account-key "$CHAVE" --permissions c --https-only \
   --expiry "$(date -u -d '+3 years' +%Y-%m-%dT%H:%MZ)" -o tsv)"
