@@ -16,9 +16,9 @@
     const m = PRAZO.exec(frase.trim()), faixa = m && /\d{1,2}$/.test(m[1].trim()) && /^(?:[aà]s? )?\d{1,2}(?:\s?h|:)/i.test(m[2]);
     if (m && !faixa && ler(m[1], agora).tipo === 'tarefa') {
       const r = ler(`${m[1]} ${m[2]}`, agora);
-      if (r.tipo === 'evento' && !r.repete) {
-        let p = r.inicio; if (p.endsWith('T00:00')) p = iso(new Date(new Date(p) - 1)) + 'T23:59';   // até meia-noite é o fim do dia
-        return { tipo: 'tarefa', titulo: r.titulo, prazo: p };
+      if (r.inicio || r.prazo) {
+        let p = r.inicio || r.prazo; if (p.endsWith('T00:00')) p = iso(new Date(new Date(p) - 1)) + 'T23:59';   // até meia-noite é o fim do dia
+        return { tipo: 'tarefa', titulo: r.titulo, prazo: p, ...(r.repete && { repete: r.repete }) };
       }
     }
     return ler(frase, agora);
@@ -34,6 +34,7 @@
       let r = new Date(ano, m, d); if (r.getDate() !== +d || r.getMonth() !== m) return null;
       if (!a && r < hoje) r = new Date(ano + 1, m, d); return r;
     };
+    const doMes = d => { for (let i = 0; i < 12; i++) { const r = new Date(hoje.getFullYear(), hoje.getMonth() + i, d); if (r.getDate() === d && r >= hoje) return r; } };
     // hora solta de 1 a 5 é da tarde ("dentista 3h"); "03:00" ou "3h da manhã" fica como está
     const lerHora = (h, m, periodo, cru) => {
       h = +h; m = +(m || 0); if (h > 23 || m > 59) return null;
@@ -43,6 +44,8 @@
     };
 
     // repetição
+    tirar('(?:todos? (?:os )?)?dias? [uú]t(?:il|eis)|(?:de )?segunda (?:a|[aà]|at[eé]) sexta', () => { repete = 'UTEIS'; }) ||
+    tirar('tod[ao]s?(?: os?)?(?: m[eê]s(?:es)?,?)?(?: no)? dia (\\d{1,2})(?!\\s?h|:|/|\\d|\\s+d[ae]\\s)', m => { const d = +m[1]; if (!d || d > 31) return false; repete = 'MONTHLY'; dia = doMes(d); }) ||
     tirar('todos? os dias|todo dia|diariamente', () => { repete = 'DAILY'; }) ||
     tirar(`tod[ao]s?(?: [ao]s)? (${DIAS.join('|')})s?(?:[- ]feiras?)?`, m => { repete = 'WEEKLY'; dia = proximo(qualDia(m[1])); }) ||
     tirar('toda semana', () => { repete = 'WEEKLY'; }) || tirar('todos os meses|todo m[eê]s', () => { repete = 'MONTHLY'; }) ||
@@ -93,6 +96,9 @@
     const minAgora = agora.getHours() * 60 + agora.getMinutes();
     if (!dia) dia = hora !== null && hora < minAgora ? somar(hoje, 1) : hoje;
     else if (semana && +dia === +hoje && hora !== null && hora < minAgora) dia = somar(dia, 7);
+    // repetição sem hora é rotina ("lixo toda terça"); aniversários continuam no calendário
+    if (repete === 'UTEIS') while (dia.getDay() % 6 === 0) dia = somar(dia, 1);
+    if (repete && (hora === null && repete !== 'YEARLY' || repete === 'UTEIS')) return { tipo: 'tarefa', titulo, prazo: iso(dia) + (hora === null ? '' : `T${p2(Math.floor(hora / 60) % 24)}:${p2(hora % 60)}`), repete };
     if (hora === null) return { tipo: 'evento', titulo, diaInteiro: true, inicio: iso(dia), fim: iso(dia), repete };
     if (fim === null) fim = hora + duracao;
     const em = m => `${iso(somar(dia, Math.floor(m / 1440)))}T${p2(Math.floor(m / 60) % 24)}:${p2(m % 60)}`;

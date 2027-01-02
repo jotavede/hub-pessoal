@@ -29,14 +29,14 @@
 </main>
 
 <div id="hub" hidden>
-  <p id="aviso" role="status" hidden></p>
+  <div id="aviso" role="status" hidden><span></span><button type="button" hidden>Desfazer</button></div>
 
   <main id="inicio">
     <div id="abertura">
       <h1 id="data-hoje"></h1>
       <nav aria-label="Telas">
         <a class="porta" href="#calendario"><svg class="ic" aria-hidden="true"><use href="icones.svg#calendar"/></svg><span><strong>Calendário</strong><small id="porta-cal"></small></span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-right"/></svg></a>
-        <button id="abrir-cor"><svg class="ic" aria-hidden="true"><use href="icones.svg#brush"/></svg>Cor</button>
+        <button id="abrir-busca"><svg class="ic" aria-hidden="true"><use href="icones.svg#search"/></svg>Buscar</button>
         <button id="abrir-agendas"><svg class="ic" aria-hidden="true"><use href="icones.svg#sliders-horizontal"/></svg>Ajustes</button>
       </nav>
     </div>
@@ -53,6 +53,7 @@
       <h2 id="tarefas-titulo"><svg class="ic" aria-hidden="true"><use href="icones.svg#checkbox-on"/></svg>Para hoje</h2>
       <ul id="foco-lista"></ul>
       <details id="guardadas"><summary><svg class="ic" aria-hidden="true"><use href="icones.svg#archive"/></svg><span></span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary><ul id="guardadas-lista"></ul></details>
+      <details id="rotinas" hidden><summary><svg class="ic" aria-hidden="true"><use href="icones.svg#repeat"/></svg><span></span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary><ul id="rotinas-lista"></ul></details>
     </section>
     </div>
   </main>
@@ -65,6 +66,7 @@
         <button class="icone" id="antes" aria-label="Mês anterior"><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-left"/></svg></button>
         <button id="hoje"><svg class="ic" aria-hidden="true"><use href="icones.svg#calendar"/></svg>Hoje</button>
         <button class="icone" id="depois" aria-label="Próximo mês"><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-right"/></svg></button>
+        <button class="icone" id="busca-cal" aria-label="Buscar"><svg class="ic" aria-hidden="true"><use href="icones.svg#search"/></svg></button>
       </nav>
       <button class="forte" id="novo"><svg class="ic" aria-hidden="true"><use href="icones.svg#plus"/></svg><span>Novo evento</span></button>
     </header>
@@ -123,9 +125,16 @@
       <div><label for="ta-hora">Hora (opcional)</label><input id="ta-hora" type="time"></div>
     </div>
     <div class="atalhos"><button type="button" data-prazo="0">Hoje</button><button type="button" data-prazo="1">Amanhã</button><button type="button" data-prazo="">Sem prazo</button></div>
+    <label for="ta-repete">Repete</label>
+    <select id="ta-repete"><option value="">Não repete</option><option value="DAILY">Todo dia</option><option value="UTEIS">Dias úteis</option><option value="WEEKLY">Toda semana</option><option value="MONTHLY">Todo mês</option><option value="YEARLY">Todo ano</option></select>
     <p class="erro" id="ta-erro" role="alert"></p>
     <div class="rodape"><button type="button" id="ta-apagar" class="perigo"><svg class="ic" aria-hidden="true"><use href="icones.svg#trash"/></svg><span>Apagar</span></button><button class="forte">Salvar</button></div>
   </form>
+</dialog>
+
+<dialog id="d-busca" aria-label="Buscar">
+  <div class="topo"><input id="busca" type="search" aria-label="Buscar eventos e tarefas" placeholder="Buscar" autocomplete="off" enterkeyhint="search" maxlength="100"><button type="button" class="icone fechar" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="icones.svg#close"/></svg></button></div>
+  <div id="busca-lista" aria-live="polite"></div>
 </dialog>
 
 <dialog id="d-ver" aria-labelledby="ver-titulo">
@@ -153,6 +162,7 @@
     <li><button type="button" data-ir="celular"><svg class="ic" aria-hidden="true"><use href="icones.svg#smartphone"/></svg><span>Ver no celular</span><small id="st-celular"></small><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-right"/></svg></button></li>
     <li><button type="button" data-ir="backup"><svg class="ic" aria-hidden="true"><use href="icones.svg#save"/></svg><span>Backup</span><small id="st-backup"></small><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-right"/></svg></button></li>
     <li><button type="button" data-ir="senha"><svg class="ic" aria-hidden="true"><use href="icones.svg#lock"/></svg><span>Senha</span><small id="st-senha"></small><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-right"/></svg></button></li>
+    <li><button type="button" data-ir="lixeira"><svg class="ic" aria-hidden="true"><use href="icones.svg#trash"/></svg><span>Lixeira</span><small id="st-lixeira"></small><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-right"/></svg></button></li>
     </ul>
     <p class="erro" id="aj-falha" hidden></p>
     <div class="rodape"><button type="button" id="sair"><svg class="ic" aria-hidden="true"><use href="icones.svg#logout"/></svg><span>Sair</span></button><small id="versao"></small></div>
@@ -198,7 +208,9 @@
     <button type="button" id="lem-ligar" class="forte"><svg class="ic" aria-hidden="true"><use href="icones.svg#bell-ring"/></svg><span>Ativar neste aparelho</span></button>
     <label for="lem-minutos">Avisar antes</label>
     <select id="lem-minutos"><option value="0">Na hora</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option></select>
-    <p class="dica">Dia inteiro: aviso às 8h. Prazos: véspera às 18h e no dia às 8h.</p>
+    <label for="lem-resumo">Resumo da manhã</label>
+    <select id="lem-resumo"><option value="">Desligado</option><option value="06:00">6h</option><option value="07:00">7h</option><option value="08:00">8h</option><option value="09:00">9h</option></select>
+    <p class="dica">Um aviso com os eventos e tarefas do dia. Prazos também avisam na véspera, às 18h.</p>
     <p class="erro" id="lem-erro" role="alert"></p>
     <div class="lado"><button type="button" id="lem-teste" hidden><svg class="ic" aria-hidden="true"><use href="icones.svg#send"/></svg><span>Testar</span></button><button type="button" id="lem-desligar" class="perigo" hidden><svg class="ic" aria-hidden="true"><use href="icones.svg#bell-off"/></svg><span>Desativar</span></button></div>
   </section>
@@ -215,6 +227,12 @@
     <dl><div><dt>Na VPS</dt><dd id="bk-local"></dd></div><div><dt>Na Azure</dt><dd id="bk-fora"></dd></div></dl>
     <a class="botao" href="/api/backup/arquivo" download><svg class="ic" aria-hidden="true"><use href="icones.svg#download"/></svg><span>Baixar uma cópia</span></a>
     <details class="ajuda"><summary><svg class="ic" aria-hidden="true"><use href="icones.svg#info-box"/></svg><span>Saiba mais</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary><p>A VPS faz uma cópia por dia e guarda as últimas 14.</p><p>Ela tem as tarefas, os eventos salvos só neste site e o endereço secreto das agendas. Guarde só para você.</p></details>
+  </section>
+
+  <section data-pag="lixeira" data-nome="Lixeira" hidden>
+    <ul id="lx-lista"></ul>
+    <p class="erro" id="lx-erro" role="alert"></p>
+    <button type="button" id="lx-esvaziar" class="perigo"><svg class="ic" aria-hidden="true"><use href="icones.svg#trash"/></svg><span>Esvaziar</span></button>
   </section>
 
   <section data-pag="senha" data-nome="Senha" hidden>

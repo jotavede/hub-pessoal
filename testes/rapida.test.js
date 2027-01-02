@@ -43,6 +43,17 @@ const casos = [
   ['artigo até meia-noite', 'tarefa Artigo|2026-12-28T23:59'],
   ['aula 18h até 22h', 'Aula|2026-12-28T18:00|2026-12-28T22:00'],
   ['aula das 9 até as 11h quarta', 'Aula|2026-12-30T09:00|2026-12-30T11:00'],
+  ['tirar o lixo toda terça', 'tarefa Tirar o lixo|2026-12-29|WEEKLY'],
+  ['tomar remédio todo dia', 'tarefa Tomar remédio|2026-12-28|DAILY'],
+  ['remédio todo dia até 8h', 'tarefa Remédio|2026-12-29T08:00|DAILY'],
+  ['remédio até 20h todo dia', 'tarefa Remédio|2026-12-28T20:00|DAILY'],
+  ['pagar aluguel todo dia 10', 'tarefa Pagar aluguel|2027-01-10|MONTHLY'],
+  ['pagar fatura todo mês dia 5', 'tarefa Pagar fatura|2027-01-05|MONTHLY'],
+  ['ver e-mails todo dia útil', 'tarefa Ver e-mails|2026-12-28|UTEIS'],
+  ['ponto dias úteis 9h', 'tarefa Ponto|2026-12-29T09:00|UTEIS'],
+  ['regar as plantas toda semana', 'tarefa Regar as plantas|2026-12-28|WEEKLY'],
+  ['aniversário da Ana todo ano 15/03', 'Aniversário da Ana|2027-03-15|2027-03-15|YEARLY'],
+  ['alongar todo dia às 7 da manhã', 'Alongar|2026-12-29T07:00|2026-12-29T08:00|DAILY'],
   ['contar até 10', 'tarefa Contar até 10'],
   ['ir até a casa da mãe', 'tarefa Ir até a casa da mãe'],
   ['comprar 2 pães', 'tarefa Comprar 2 pães'],
@@ -56,7 +67,7 @@ const casos = [
 ];
 let ruins = 0;
 for (const [f, certo] of casos) {
-  const r = entender(f, agora), veio = r.tipo === 'tarefa' ? 'tarefa ' + r.titulo + (r.prazo ? '|' + r.prazo : '') : [r.titulo, r.inicio, r.fim, r.repete].filter((x, i) => i < 3 || x).join('|');
+  const r = entender(f, agora), veio = r.tipo === 'tarefa' ? 'tarefa ' + r.titulo + (r.prazo ? '|' + r.prazo : '') + (r.repete ? '|' + r.repete : '') : [r.titulo, r.inicio, r.fim, r.repete].filter((x, i) => i < 3 || x).join('|');
   if (veio !== certo) { ruins++; console.log(`X "${f}"\n   veio  ${veio}\n   certo ${certo}`); }
 }
 console.log(`${casos.length - ruins} de ${casos.length} certos`); process.exit(ruins ? 1 : 0);

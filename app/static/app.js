@@ -27,7 +27,7 @@ const ASSUNTOS = [
   ['human-arms-up', 'academia|treino|corrida|futebol|v[oô]lei|nata[cç][aã]o|yoga|pilates|muscula[cç][aã]o|esporte|pedal'], ['dog', 'cachorro|gato|\\bpet\\b|veterin[aá]ri|ra[cç][aã]o|banho e tosa'],
   ['coffee', 'caf[eé]|almo[cç]o|jantar|lanche|restaurante|churrasco|pizza|cozinhar|comida'], ['suitcase', 'viagem|viajar|\\bvoo\\b|aeroporto|hotel|f[eé]rias|passagem'], ['car', 'carro|oficina|\\bdetran\\b|gasolina|dirigir|estacionamento'],
   ['party-popper', 'festa|show|balada|casamento|formatura|reveillon|ano novo|carnaval'], ['gift', 'natal|presente|p[aá]scoa'], ['clapperboard', 'cinema|filme|s[eé]rie|teatro'], ['gamepad', '\\bjogos?\\b|jogar|game'], ['music', 'm[uú]sica|viol[aã]o|ensaio|guitarra'],
-  ['scissors', 'cabelo|cabeleireir|barbeir|barba|unha|sal[aã]o'], ['trash', 'lixo'], ['home', 'casa|limpar|limpeza|lavar|roupa|lou[cç]a|arrumar|faxina'], ['code', 'c[oó]digo|programar|deploy|site|sistema|\\bbug\\b|projeto'], ['book-open', '\\bler\\b|leitura|livro|cap[ií]tulo'], ['briefcase', 'trabalhar|escrit[oó]rio|cliente|relat[oó]rio|plant[aã]o'],
+  ['scissors', 'cabelo|cabeleireir|barbeir|barba|unha|sal[aã]o'], ['recycle', 'lixo'], ['home', 'casa|limpar|limpeza|lavar|roupa|lou[cç]a|arrumar|faxina'], ['code', 'c[oó]digo|programar|deploy|site|sistema|\\bbug\\b|projeto'], ['book-open', '\\bler\\b|leitura|livro|cap[ií]tulo'], ['briefcase', 'trabalhar|escrit[oó]rio|cliente|relat[oó]rio|plant[aã]o'],
 ].map(([n, p]) => [n, new RegExp(`(?<!\\p{L})(?:${p})`, 'iu')]);   // só no começo da palavra: "obrigatório" não é gato
 const assunto = t => ASSUNTOS.find(([, p]) => p.test(t))?.[0];
 
@@ -47,10 +47,13 @@ async function enviar(botao, ondeErro, fn) {
   try { await fn(); } catch (e) { ondeErro.textContent = e.message; ondeErro.scrollIntoView({ block: 'nearest' }); } finally { botao.disabled = false; }
 }
 let tempo;
-function avisar(txt, fica) {
-  clearTimeout(tempo); $('aviso').textContent = txt; $('aviso').hidden = !txt;
-  if (txt && !fica) tempo = setTimeout(() => avisar(''), 4000);
+function avisar(txt, fica, desfazer) {
+  clearTimeout(tempo); const [t, b] = $('aviso').children; t.textContent = txt; $('aviso').hidden = !txt; b.hidden = !desfazer;
+  b.onclick = async () => { b.hidden = true; try { await desfazer(); avisar('Recuperado.'); } catch (e) { avisar(e.message); } carregar(); };
+  if (txt && !fica) tempo = setTimeout(() => avisar(''), desfazer ? 8000 : 4000);
 }
+// tudo que se apaga vai para a lixeira e dá para desfazer na hora
+const apagado = (txt, r) => avisar(txt, false, r.lixeira && (() => api('lixeira/' + r.lixeira, 'POST')));
 
 /* ---- entrar ---- */
 function mostrarPorta(configurado) {
@@ -224,7 +227,7 @@ setInterval(() => { if (!document.hidden && !$('hub').hidden) { dataDeHoje(); de
 function lerRapida() {
   const v = $('rapida').value; if (!v.trim()) return $('rapida-leitura').textContent = '';
   const r = entender(v), rep = { DAILY: ', todo dia', WEEKLY: ', toda semana', MONTHLY: ', todo mês', YEARLY: ', todo ano' }[r.repete] || '';
-  $('rapida-leitura').textContent = r.tipo === 'tarefa' ? (r.prazo ? `Tarefa, prazo ${dizerPrazo(r.prazo)}.` : 'Tarefa. Para dar prazo, escreva “até sexta”.')
+  $('rapida-leitura').textContent = r.tipo === 'tarefa' ? (r.repete ? `Rotina, ${REPETE[r.repete]}. Começa ${dizerPrazo(r.prazo)}.` : r.prazo ? `Tarefa, prazo ${dizerPrazo(r.prazo)}.` : 'Tarefa. Para dar prazo, escreva “até sexta”.')
     : `Evento: ${r.inicio.slice(0, 10) === hoje ? 'hoje' : longa(r.inicio)}, ${r.diaInteiro ? 'dia todo' : `${r.inicio.slice(11)} às ${r.fim.slice(11)}`}${rep}${r.titulo ? '' : '. Falta o nome.'}`;
 }
 $('rapida').oninput = lerRapida;
@@ -235,8 +238,8 @@ $('f-rapida').onsubmit = async e => {
   b.disabled = true;
   try {
     if (r.tipo === 'tarefa') {
-      const t = await api('tarefas', 'POST', { titulo: r.titulo, prazo: r.prazo });
-      avisar(r.prazo ? `Tarefa: ${r.titulo}. Prazo ${dizerPrazo(r.prazo)}.` : t.foco ? `Tarefa de hoje: ${r.titulo}` : `Tarefa guardada: ${r.titulo}. Os 3 destaques de hoje já estão cheios.`); carregarPainel();
+      const t = await api('tarefas', 'POST', { titulo: r.titulo, prazo: r.prazo, repete: r.repete });
+      avisar(r.repete ? `Rotina: ${r.titulo}, ${REPETE[r.repete]}.` : r.prazo ? `Tarefa: ${r.titulo}. Prazo ${dizerPrazo(r.prazo)}.` : t.foco ? `Tarefa de hoje: ${r.titulo}` : `Tarefa guardada: ${r.titulo}. Os 3 destaques de hoje já estão cheios.`); carregarPainel();
     } else {
       const onde = $('ev-onde').value || 'hub'; await criarEm(onde, r); avisar(`Evento criado${nomeDestino(onde)}: ${r.titulo}, ${longa(r.inicio)}`);
       const mesAntes = mes; irPara(r.inicio.slice(0, 10)); if (mes === mesAntes) carregar();
@@ -246,48 +249,49 @@ $('f-rapida').onsubmit = async e => {
 };
 
 /* ---- tarefas ---- */
-async function mudarTarefa(id, d) { try { await api('tarefas/' + id, d ? 'PUT' : 'DELETE', d); } catch (e) { avisar(e.message); } await carregarPainel(); }
+async function mudarTarefa(id, d) { try { const r = await api('tarefas/' + id, d ? 'PUT' : 'DELETE', d); if (!d) apagado('Tarefa apagada.', r); else if (r.proxima) avisar(`Feito. Volta ${dizerPrazo(r.proxima)}.`); } catch (e) { avisar(e.message); } await carregarPainel(); }
 function dizerPrazo(p) {
   const d = p.slice(0, 10), h = p.slice(11), dias = Math.round((data(d) - data(hoje)) / 864e5);
   const q = dias === 0 ? 'hoje' : dias === 1 ? 'amanhã' : dias === -1 ? 'ontem' : dias > 1 && dias < 7 ? fmt({ weekday: 'long' })(d) : curta(d).replaceAll('.', '').replaceAll(' de ', ' ');
   return q + (h ? ` às ${h}` : '');
 }
+const REPETE = { DAILY: 'todo dia', UTEIS: 'dias úteis', WEEKLY: 'toda semana', MONTHLY: 'todo mês', YEARLY: 'todo ano' };
 const atrasada = t => !!t.prazo && !t.feita && (t.prazo.length > 10 ? instante(t.prazo) < Date.now() : t.prazo < hoje);
 function linhaTarefa(t) {
   const c = h('input', { type: 'checkbox', checked: t.feita, onchange: () => mudarTarefa(t.id, { feita: c.checked }) });
-  const nome = h('span', {}, t.titulo); if (t.prazo && !t.feita) nome.append(h('small', { className: atrasada(t) ? 'erro' : '', textContent: (atrasada(t) ? 'Atrasada, ' : 'Até ') + dizerPrazo(t.prazo) }));
+  const nome = h('span', {}, t.titulo); if (t.prazo && !t.feita) nome.append(h('small', { className: atrasada(t) ? 'erro' : '', textContent: (atrasada(t) ? 'Atrasada, ' : t.repete ? '' : 'Até ') + (t.repete ? maiuscula(dizerPrazo(t.prazo)) + ', ' + REPETE[t.repete] : dizerPrazo(t.prazo)) }));
   const li = h('li', { className: t.feita ? 'feita' : '' }, h('label', {}, c, nome, ...(assunto(t.titulo) ? [icone(assunto(t.titulo))] : [])));
   const botao = (ic, rotulo, dica, fn) => { const b = h('button', { type: 'button', className: 'icone', title: dica, onclick: fn }, icone(ic)); b.setAttribute('aria-label', `${rotulo}: ${t.titulo}`); li.append(b); return b; };
-  if (t.feita) { const x = botao('trash', 'Apagar', 'Apagar', () => { if (x.dataset.certeza) return mudarTarefa(t.id); x.dataset.certeza = 1; x.classList.add('perigo'); avisar('Toque de novo para apagar.'); }); return li; }
+  if (t.feita) { botao('trash', 'Apagar', 'Apagar', () => mudarTarefa(t.id)); return li; }
   // a que vence hoje já está aqui pelo prazo, então não precisa de estrela
-  if (!t.vence) botao('star', t.foco ? 'Tirar de hoje' : 'Colocar em hoje', t.foco ? 'Tirar de hoje' : 'Colocar em hoje', () => mudarTarefa(t.id, { foco: !t.foco })).classList.toggle('cheia', t.foco);
+  if (!t.vence && !t.repete) botao('star', t.foco ? 'Tirar de hoje' : 'Colocar em hoje', t.foco ? 'Tirar de hoje' : 'Colocar em hoje', () => mudarTarefa(t.id, { foco: !t.foco })).classList.toggle('cheia', t.foco);
   botao('pencil', 'Editar', 'Editar', () => abrirTarefa(t)); return li;
 }
 let tarefaAberta = null;
 function abrirTarefa(t) {
-  tarefaAberta = t; $('ta-titulo').value = t.titulo; $('ta-dia').value = t.prazo?.slice(0, 10) || ''; $('ta-hora').value = t.prazo?.slice(11) || '';
-  $('ta-erro').textContent = ''; rotular($('ta-apagar'), 'Apagar'); delete $('ta-apagar').dataset.certeza; $('d-tarefa').showModal(); $('ta-cab').tabIndex = -1; $('ta-cab').focus();
+  tarefaAberta = t; $('ta-titulo').value = t.titulo; $('ta-dia').value = t.prazo?.slice(0, 10) || ''; $('ta-hora').value = t.prazo?.slice(11) || ''; $('ta-repete').value = t.repete || '';
+  $('ta-erro').textContent = ''; $('d-tarefa').showModal(); $('ta-cab').tabIndex = -1; $('ta-cab').focus();
 }
-document.querySelectorAll('[data-prazo]').forEach(b => { b.onclick = () => { const n = b.dataset.prazo; $('ta-dia').value = n ? mais(hoje, +n) : ''; if (!n) $('ta-hora').value = ''; }; });
+document.querySelectorAll('[data-prazo]').forEach(b => { b.onclick = () => { const n = b.dataset.prazo; $('ta-dia').value = n ? mais(hoje, +n) : ''; if (!n) $('ta-hora').value = $('ta-repete').value = ''; }; });
 $('f-tarefa').onsubmit = e => {
   e.preventDefault();
   enviar(e.target.querySelector('.forte'), $('ta-erro'), async () => {
     const d = $('ta-dia').value, hr = $('ta-hora').value; if (hr && !d) throw new Error('Escolha também o dia do prazo.');
-    await api('tarefas/' + tarefaAberta.id, 'PUT', { titulo: $('ta-titulo').value, prazo: d ? d + (hr ? 'T' + hr : '') : null }); $('d-tarefa').close(); await carregarPainel();
+    await api('tarefas/' + tarefaAberta.id, 'PUT', { titulo: $('ta-titulo').value, prazo: d ? d + (hr ? 'T' + hr : '') : null, repete: $('ta-repete').value }); $('d-tarefa').close(); await carregarPainel();
   });
 };
 $('ta-apagar').onclick = e => {
-  const b = e.currentTarget; if (!b.dataset.certeza) { b.dataset.certeza = 1; rotular(b, 'Apagar mesmo?'); return; }
-  enviar(b, $('ta-erro'), async () => { await api('tarefas/' + tarefaAberta.id, 'DELETE'); $('d-tarefa').close(); await carregarPainel(); });
+  enviar(e.currentTarget, $('ta-erro'), async () => { const r = await api('tarefas/' + tarefaAberta.id, 'DELETE'); $('d-tarefa').close(); apagado(tarefaAberta.repete ? 'Rotina apagada.' : 'Tarefa apagada.', r); await carregarPainel(); });
 };
 let tinhaFoco = null;
 function desenharTarefas() {
   const ordem = (a, b) => a.feita - b.feita || (a.prazo || '9').localeCompare(b.prazo || '9');   // quem vence antes vem primeiro
-  const foco = tarefas.filter(t => t.foco).sort(ordem), resto = tarefas.filter(t => !t.foco).sort(ordem), abertas = resto.filter(t => !t.feita).length;
+  const foco = tarefas.filter(t => t.foco).sort(ordem), resto = tarefas.filter(t => !t.foco && !t.repete).sort(ordem), rot = tarefas.filter(t => !t.foco && t.repete).sort(ordem), abertas = resto.filter(t => !t.feita).length;
   $('foco-lista').replaceChildren(...(foco.length ? foco.map(linhaTarefa) : [h('li', { className: 'vazio', textContent: abertas ? 'Toque na estrela para escolher até 3.' : 'Nenhuma tarefa.' })]));
   $('guardadas').hidden = !resto.length; $('guardadas').firstElementChild.querySelector('span').textContent = abertas ? `Guardadas (${abertas})` : 'Concluídas hoje';
   if (tinhaFoco !== !!foco.length) { tinhaFoco = !!foco.length; $('guardadas').open = !tinhaFoco; }
   $('guardadas-lista').replaceChildren(...resto.map(linhaTarefa));
+  $('rotinas').hidden = !rot.length; $('rotinas').querySelector('summary span').textContent = `Próximas rotinas (${rot.length})`; $('rotinas-lista').replaceChildren(...rot.map(linhaTarefa));
 }
 
 /* ---- eventos ---- */
@@ -365,8 +369,8 @@ $('f-evento').onsubmit = e => {
 };
 $('ev-apagar').onclick = e => {
   const b = e.currentTarget;
-  if (!b.dataset.certeza) { b.dataset.certeza = 1; rotular(b, daSerie() || !$('ev-serie').hidden ? 'Apagar todas as datas?' : editando.repete ? 'Apagar só este dia?' : 'Apagar mesmo?'); return; }
-  enviar(b, $('ev-erro'), async () => { await api(...caminhoDe(editando, 'DELETE'), { serie: daSerie(), ocorrencia: editando.ocorrencia }); $('d-evento').close(); avisar('Evento apagado.'); carregar(); });
+  if (!b.dataset.certeza && (daSerie() || !$('ev-serie').hidden)) { b.dataset.certeza = 1; rotular(b, 'Apagar todas as datas?'); return; }
+  enviar(b, $('ev-erro'), async () => { const r = await api(...caminhoDe(editando, 'DELETE'), { serie: daSerie(), ocorrencia: editando.ocorrencia }); $('d-evento').close(); apagado('Evento apagado.', r); carregar(); });
 };
 
 /* ---- cor do fundo ---- */
@@ -408,7 +412,6 @@ $('cores').append(...Object.entries(CORES).map(([nome, c]) => {
 }));
 $('cor-livre').oninput = e => escolherCor(e.target.value);
 $('tons').onchange = e => { tomAtual = e.target.value; escolherCor(corAtual); };
-$('abrir-cor').onclick = () => $('d-cor').showModal();
 // ajustes: uma lista curta; cada linha abre a sua página dentro da mesma janela
 function irAjuste(pag, foco = true) {
   const antes = document.querySelector('[data-pag]:not([hidden])')?.dataset.pag;
@@ -450,7 +453,7 @@ $('abrir-agendas').onclick = async () => {
   $('ag-trazer').open = !agendas.length; $('aj-google').open = false; document.querySelectorAll('.ajuda').forEach(d => { d.open = false; });
   $('ag-erro').textContent = ''; listarAgendas(); irAjuste('', false); $('d-agendas').showModal(); $('ag-cab').focus();
   rotular($('feed-copiar'), 'Copiar link'); rotular($('feed-trocar'), 'Trocar link'); delete $('feed-trocar').dataset.certeza;
-  verGoogle(); verLembretes(); verBackup(); verVersao();
+  verGoogle(); verLixeira(); verLembretes(); verBackup(); verVersao();
   try { ligarFeed(await api('feed')); } catch {}
 };
 $('f-agenda').onsubmit = e => {
@@ -489,6 +492,44 @@ $('feed-trocar').onclick = async e => {
 $('ag-agora').onclick = async e => { const b = e.currentTarget; b.disabled = true; rotular(b, 'Atualizando…'); await carregar(true); b.disabled = false; rotular(b, 'Atualizar agora'); };
 $('sair').onclick = async () => { try { await api('sair', 'POST'); mostrarPorta(true); } catch (e) { $('d-agendas').close(); avisar(e.message); } };
 
+/* ---- lixeira ---- */
+async function verLixeira() {
+  $('lx-erro').textContent = '';
+  try {
+    const { itens } = await api('lixeira'); $('st-lixeira').textContent = itens.length || ''; $('lx-esvaziar').hidden = !itens.length; rotular($('lx-esvaziar'), 'Esvaziar'); delete $('lx-esvaziar').dataset.certeza;
+    $('lx-lista').replaceChildren(...(itens.length ? itens.map(i => {
+      const b = h('button', { type: 'button', textContent: 'Recuperar', onclick: () => enviar(b, $('lx-erro'), async () => { await api('lixeira/' + i.id, 'POST'); await verLixeira(); carregar(); }) });
+      b.setAttribute('aria-label', `Recuperar: ${i.titulo}`);
+      return h('li', {}, icone(i.tipo === 'tarefa' ? 'checkbox-on' : 'calendar'), h('div', {}, i.titulo, h('small', { textContent: i.dias > 1 ? `Some em ${i.dias} dias` : 'Some hoje' })), b);
+    }) : [h('li', { className: 'vazio', textContent: 'Vazia. O que você apagar fica aqui por 7 dias.' })]));
+  } catch (e) { $('lx-erro').textContent = e.message; }
+}
+$('lx-esvaziar').onclick = e => {
+  const b = e.currentTarget; if (!b.dataset.certeza) { b.dataset.certeza = 1; rotular(b, 'Apagar de vez?'); return; }
+  enviar(b, $('lx-erro'), async () => { await api('lixeira', 'DELETE'); await verLixeira(); });
+};
+
+/* ---- busca ---- */
+let pedidoBusca = 0, esperaBusca;
+function abrirBusca() { if (document.querySelector('dialog[open]') || $('hub').hidden) return; $('busca').value = ''; $('busca-lista').replaceChildren(); $('d-busca').showModal(); $('busca').focus(); }
+async function procurar() {
+  const q = $('busca').value.trim(), n = ++pedidoBusca; if (q.length < 2) return $('busca-lista').replaceChildren();
+  let r; try { r = await api('busca?q=' + encodeURIComponent(q)); } catch (e) { if (n === pedidoBusca) $('busca-lista').replaceChildren(h('p', { className: 'erro', textContent: e.message })); return; }
+  if (n !== pedidoBusca) return;
+  const dataDe = s => fmt({ day: 'numeric', month: 'short', ...(s.slice(0, 4) !== hoje.slice(0, 4) && { year: 'numeric' }) })(s).replaceAll('.', '').replaceAll(' de ', ' ');
+  const ev = e => item(e, dataDe(e.inicio) + (e.diaInteiro ? '' : '\n' + e.inicio.slice(11)));
+  const ta = t => t.feita ? h('li', { className: 'feita' }, h('div', {}, h('time', { textContent: dataDe(t.feita) }), h('strong', {}, h('span', {}, t.titulo), h('small', { textContent: 'Concluída' }))))
+    : item({ tarefa: t, titulo: t.titulo, cor: 'verde' }, t.prazo ? dataDe(t.prazo) : 'Aberta');
+  const parte = (nome, l, fn) => l.length ? [h('h3', { textContent: nome }), h('ul', {}, ...l.map(fn))] : [];
+  const tudo = [...parte('Próximos', r.proximos, ev), ...parte('Tarefas', r.tarefas, ta), ...parte('Passados', r.passados, ev)];
+  $('busca-lista').replaceChildren(...(tudo.length ? tudo : [h('p', { className: 'vazio', textContent: 'Nada encontrado.' })]));
+}
+$('busca').oninput = () => { clearTimeout(esperaBusca); esperaBusca = setTimeout(procurar, 250); };
+$('busca').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(esperaBusca); procurar(); e.target.blur(); } };
+$('busca-lista').addEventListener('click', e => { if (e.target.closest('button')) $('d-busca').close(); }, true);   // fecha antes de abrir o item
+$('abrir-busca').onclick = $('busca-cal').onclick = abrirBusca;
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); abrirBusca(); } });
+
 /* ---- lembretes ---- */
 const temPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const ehApple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -496,7 +537,7 @@ let chavePush;
 const inscricao = async () => temPush ? (await (await navigator.serviceWorker.register('/sw.js')).pushManager.getSubscription()) : null;
 async function verLembretes() {
   $('lem-erro').textContent = '';
-  try { const d = await api('lembretes'); chavePush = d.chave; $('lem-minutos').value = d.minutos; } catch (e) { $('lem-erro').textContent = e.message; }
+  try { const d = await api('lembretes'); chavePush = d.chave; $('lem-minutos').value = d.minutos; $('lem-resumo').value = d.resumo; } catch (e) { $('lem-erro').textContent = e.message; }
   const s = temPush && await inscricao().catch(() => null), negado = temPush && Notification.permission === 'denied';
   $('lem-iphone').hidden = temPush || !ehApple; $('lem-ligar').hidden = !temPush || !!s || negado; $('lem-teste').hidden = $('lem-desligar').hidden = !s;
   $('lem-texto').textContent = s ? '' : negado ? 'Bloqueados. Libere as notificações do Hub nos ajustes do aparelho.' : temPush ? '' : ehApple ? 'No iPhone, só funcionam pelo ícone na Tela de Início:' : 'Este navegador não aceita avisos. Tente Chrome, Edge ou Safari.';
@@ -512,7 +553,8 @@ $('lem-ligar').onclick = e => enviar(e.currentTarget, $('lem-erro'), async () =>
 });
 $('lem-teste').onclick = e => { const b = e.currentTarget; enviar(b, $('lem-erro'), async () => { await api('aparelhos/teste', 'POST', { endpoint: (await inscricao())?.endpoint }); rotular(b, 'Teste enviado'); setTimeout(() => { rotular(b, 'Enviar um teste'); }, 4000); }); };
 $('lem-desligar').onclick = e => enviar(e.currentTarget, $('lem-erro'), async () => { const s = await inscricao(); if (s) { await api('aparelhos', 'DELETE', { endpoint: s.endpoint }); await s.unsubscribe(); } await verLembretes(); });
-$('lem-minutos').onchange = async e => { try { await api('lembretes', 'PUT', { minutos: +e.target.value }); $('lem-erro').textContent = ''; } catch (x) { $('lem-erro').textContent = x.message; } };
+const mudarLembrete = async d => { try { await api('lembretes', 'PUT', d); $('lem-erro').textContent = ''; } catch (x) { $('lem-erro').textContent = x.message; } };
+$('lem-minutos').onchange = e => mudarLembrete({ minutos: +e.target.value }); $('lem-resumo').onchange = e => mudarLembrete({ resumo: e.target.value });
 
 /* ---- senha e backup ---- */
 $('f-senha').onsubmit = e => {
