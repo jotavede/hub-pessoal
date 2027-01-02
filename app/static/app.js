@@ -221,7 +221,7 @@ setInterval(() => { if (!document.hidden && !$('hub').hidden) { dataDeHoje(); de
 function lerRapida() {
   const v = $('rapida').value; if (!v.trim()) return $('rapida-leitura').textContent = '';
   const r = entender(v), rep = { DAILY: ', todo dia', WEEKLY: ', toda semana', MONTHLY: ', todo mês', YEARLY: ', todo ano' }[r.repete] || '';
-  $('rapida-leitura').textContent = r.tipo === 'tarefa' ? 'Vira tarefa. Para virar evento, diga o dia ou a hora.'
+  $('rapida-leitura').textContent = r.tipo === 'tarefa' ? 'Tarefa. Com dia ou hora, vira evento.'
     : `Evento: ${r.inicio.slice(0, 10) === hoje ? 'hoje' : longa(r.inicio)}, ${r.diaInteiro ? 'dia todo' : `${r.inicio.slice(11)} às ${r.fim.slice(11)}`}${rep}${r.titulo ? '' : '. Falta o nome.'}`;
 }
 $('rapida').oninput = lerRapida;
@@ -257,7 +257,7 @@ function linhaTarefa(t) {
 let tinhaFoco = null;
 function desenharTarefas() {
   const foco = tarefas.filter(t => t.foco).sort((a, b) => a.feita - b.feita), resto = tarefas.filter(t => !t.foco).sort((a, b) => a.feita - b.feita), abertas = resto.filter(t => !t.feita).length;
-  $('foco-lista').replaceChildren(...(foco.length ? foco.map(linhaTarefa) : [h('li', { className: 'vazio', textContent: abertas ? 'Escolha até 3 para hoje: toque na estrela.' : 'Nenhuma tarefa. Escreva uma no campo acima.' })]));
+  $('foco-lista').replaceChildren(...(foco.length ? foco.map(linhaTarefa) : [h('li', { className: 'vazio', textContent: abertas ? 'Toque na estrela para escolher até 3.' : 'Nenhuma tarefa.' })]));
   $('guardadas').hidden = !resto.length; $('guardadas').firstElementChild.querySelector('span').textContent = abertas ? `Guardadas (${abertas})` : 'Concluídas hoje';
   if (tinhaFoco !== !!foco.length) { tinhaFoco = !!foco.length; $('guardadas').open = !tinhaFoco; }
   $('guardadas-lista').replaceChildren(...resto.map(linhaTarefa));
@@ -273,7 +273,7 @@ function verEvento(e) {
   const a = e.inicio.slice(0, 10), b = ultimoDia(e);
   $('ver-quando').textContent = a === b ? `${maiuscula(longa(a))}, ${e.diaInteiro ? 'dia todo' : quando(e, a)}` : `De ${longa(a)}${e.diaInteiro ? '' : ' às ' + e.inicio.slice(11)} até ${longa(b)}${e.diaInteiro ? '' : ' às ' + e.fim.slice(11)}`;
   $('ver-local').textContent = e.local; $('ver-local-linha').hidden = !e.local; $('ver-notas').textContent = e.notas;
-  $('ver-origem').textContent = `Vem da agenda “${agendas.find(x => x.id === e.agenda)?.nome || ''}”. ${agendas.find(x => x.id === e.agenda)?.edita ? 'Este evento só pode ser mudado no Google Agenda.' : 'Para mudar, edite no app dela.'}`;
+  $('ver-origem').textContent = `Agenda “${agendas.find(x => x.id === e.agenda)?.nome || ''}”, só leitura.`;
   $('d-ver').showModal();
 }
 function modoInteiro() { $('f-evento').classList.toggle('inteiro', $('ev-inteiro').checked); }
@@ -299,7 +299,7 @@ function mudarAlcance() {   // repetidos do Google: uma data ou a série toda
   if (e) preencherDatas(repete && (!escolhe || daSerie()) ? e.serie : e);
   rotular($('ev-apagar'), 'Apagar'); delete $('ev-apagar').dataset.certeza;
 }
-document.querySelectorAll('[name=alcance]').forEach(r => { r.onchange = mudarAlcance; });
+document.querySelectorAll('[name=alcance]').forEach(r => { r.onchange = () => { mudarAlcance(); if (daSerie()) $('ev-mais').open = true; }; });
 function abrirEvento(e) {
   editando = e || null;
   const prox = new Date().getHours() + 1, h1 = dia === hoje && prox < 23 ? prox : 9;
@@ -311,7 +311,7 @@ function abrirEvento(e) {
   $('ev-convidados').hidden = !e?.convidados; $('ev-apagar').hidden = !e; listarDestinos(); if (e) $('ev-onde-bloco').hidden = true;
   document.querySelector('[name=alcance][value=dia]').checked = true;
   preencherDatas({ inicio: `${dia}T${p2(h1)}:00`, fim: `${dia}T${p2(h1 + 1)}:00` }); mudarAlcance();
-  modoInteiro(); inicioAntes = lerInicio(); $('d-evento').showModal(); $('d-evento').scrollTop = 0; $('ev-titulo').focus();
+  $('ev-mais').open = !!(e?.repete && e.agenda === 'hub' || e?.local || e?.notas); modoInteiro(); inicioAntes = lerInicio(); $('d-evento').showModal(); $('d-evento').scrollTop = 0; $('ev-titulo').focus();
 }
 // mudar o início leva o fim junto, mantendo a duração
 let inicioAntes = 0;
@@ -382,13 +382,23 @@ $('cores').append(...Object.entries(CORES).map(([nome, c]) => {
 $('cor-livre').oninput = e => escolherCor(e.target.value);
 $('tons').onchange = e => { tomAtual = e.target.value; escolherCor(corAtual); };
 $('abrir-cor').onclick = () => $('d-cor').showModal();
+// ajustes: uma lista curta; cada linha abre a sua página dentro da mesma janela
+function irAjuste(pag, foco = true) {
+  const antes = document.querySelector('[data-pag]:not([hidden])')?.dataset.pag;
+  document.querySelectorAll('[data-pag]').forEach(x => { x.hidden = x.dataset.pag !== pag; });
+  $('ag-cab').textContent = document.querySelector(`[data-pag="${pag}"]`).dataset.nome || 'Ajustes'; $('aj-voltar').hidden = !pag; $('d-agendas').scrollTop = 0;
+  if (foco) (pag ? $('ag-cab') : document.querySelector(`[data-ir="${antes}"]`) || $('ag-cab')).focus({ preventScroll: true });
+}
+document.querySelectorAll('[data-ir]').forEach(b => { b.onclick = () => irAjuste(b.dataset.ir); });
+$('aj-voltar').onclick = () => irAjuste('');
+$('d-agendas').addEventListener('cancel', e => { if (!$('aj-voltar').hidden) { e.preventDefault(); irAjuste(''); } });   // Esc volta um passo
 $('aj-cor').onclick = () => { $('d-agendas').close(); $('d-cor').showModal(); };
 let guardada; try { guardada = localStorage.cor; if (localStorage.tom === 'tingido') tomAtual = 'tingido'; } catch {}
 aplicarCor(/^#[0-9a-f]{6}$/.test(guardada) ? guardada : CORES.Menta);
 
 /* ---- conexões ---- */
 function listarAgendas() {
-  const ha = s => { const m = Math.round((Date.now() / 1000 - s) / 60); return m < 1 ? 'Lida agora' : m < 60 ? `Lida há ${m} min` : `Lida há ${Math.round(m / 60)} h`; };
+  const ha = s => { const m = Math.round((Date.now() / 1000 - s) / 60); return m < 1 ? 'Em dia' : m < 60 ? `Há ${m} min` : `Há ${Math.round(m / 60)} h`; };
   $('ag-lista').replaceChildren(...agendas.map(a => {
     const bola = h('i'); bola.dataset.cor = a.cor;
     const b = h('button', { type: 'button', textContent: 'Remover' });
@@ -396,9 +406,10 @@ function listarAgendas() {
       if (!b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = 'Remover mesmo?'; b.classList.add('perigo'); return; }
       try { await api('agendas/' + a.id, 'DELETE'); } catch (e) { avisar(e.message); } carregar();
     };
-    return h('li', {}, bola, h('div', {}, a.nome, h('small', { className: a.erro ? 'erro' : '', textContent: a.erro || (a.lido ? ha(a.lido) + (a.edita ? '. Dá para editar' : '') : 'Lendo pela primeira vez') })), b);
+    return h('li', {}, bola, h('div', {}, a.nome, h('small', { className: a.erro ? 'erro' : '', textContent: a.erro || (a.lido ? ha(a.lido) + (a.edita ? '' : ', só leitura') : 'Lendo…') })), b);
   }));
   $('ag-agora').hidden = !agendas.length;
+  const ruim = agendas.some(a => a.erro), st = $('st-agendas'); st.textContent = ruim ? 'Com erro' : agendas.length === 1 ? agendas[0].nome : agendas.length || 'Nenhuma'; st.className = ruim ? 'erro' : '';
 }
 ['azul', 'ambar', 'rosa', 'violeta'].forEach((c, i) => {
   const r = h('input', { type: 'radio', name: 'cor', value: c, checked: !i }); r.dataset.cor = c;
@@ -409,8 +420,9 @@ function ligarFeed({ caminho }) {
   $('feed-apple').href = w; $('feed-google').href = 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(w); $('feed-copiar').dataset.link = location.origin + caminho;
 }
 $('abrir-agendas').onclick = async () => {
-  $('ag-trazer').open = !agendas.length; $('ag-erro').textContent = ''; listarAgendas(); $('d-agendas').showModal(); $('d-agendas').scrollTop = 0;
-  rotular($('feed-copiar'), 'Copiar o link'); rotular($('feed-trocar'), 'Trocar o link'); delete $('feed-trocar').dataset.certeza;
+  $('ag-trazer').open = !agendas.length; $('aj-google').open = false; document.querySelectorAll('.ajuda').forEach(d => { d.open = false; });
+  $('ag-erro').textContent = ''; listarAgendas(); irAjuste('', false); $('d-agendas').showModal(); $('ag-cab').focus();
+  rotular($('feed-copiar'), 'Copiar link'); rotular($('feed-trocar'), 'Trocar link'); delete $('feed-trocar').dataset.certeza;
   verGoogle(); verLembretes(); verBackup(); verVersao();
   try { ligarFeed(await api('feed')); } catch {}
 };
@@ -422,11 +434,10 @@ $('f-agenda').onsubmit = e => {
   });
 };
 async function verGoogle() {
-  const ligadas = agendas.filter(a => a.edita), doIcal = agendas.length > 0;
-  $('go-erro').textContent = ''; $('go-opcional').hidden = !doIcal; $('go-passos').hidden = !!ligadas.length; $('go-estado').hidden = !ligadas.length;
-  if (!ligadas.length) return;
-  $('go-estado').textContent = `Ligado em: ${ligadas.map(a => a.nome).join(', ')}.`;
-  try { const d = await api('google'); if (d.robo) $('go-estado').textContent += ` Robô: ${d.robo}. Para trocar a chave, envie outro arquivo.`; } catch {}
+  const ligado = agendas.some(a => a.edita);
+  $('go-erro').textContent = ''; $('go-gmail').hidden = agendas.length > 0; $('go-titulo').textContent = ligado ? 'Trocar a chave do Google' : 'Editar o Google por aqui'; $('go-robo').hidden = true;
+  $('f-google').querySelector('.forte').textContent = ligado ? 'Trocar a chave' : 'Ligar a edição';
+  if (ligado) try { const d = await api('google'); $('go-robo').textContent = `E-mail do robô: ${d.robo}`; $('go-robo').hidden = !d.robo; } catch {}
 }
 $('go-arquivo').onchange = () => { $('go-erro').textContent = ''; };
 $('f-google').onsubmit = e => {
@@ -434,9 +445,9 @@ $('f-google').onsubmit = e => {
   enviar(b, $('go-erro'), async () => {
     const f = $('go-arquivo').files[0]; if (!f) throw new Error('Escolha o arquivo .json da chave.');
     if (f.size > 20000) throw new Error('Esse arquivo não é a chave do robô. Ela é um .json pequeno.');
-    b.textContent = 'Conferindo com o Google…';
-    try { await api('google', 'POST', { chave: await f.text(), agenda: $('go-agenda').value }); } finally { b.textContent = 'Ligar a edição'; }
-    e.target.reset(); await carregar(); await verGoogle(); avisar('Edição do Google ligada.');
+    b.textContent = 'Conferindo…';
+    try { await api('google', 'POST', { chave: await f.text(), agenda: $('go-agenda').value }); } catch (x) { $('go-gmail').hidden = false; throw x; } finally { b.textContent = 'Ligar a edição'; }
+    e.target.reset(); await carregar(); await verGoogle(); $('aj-google').open = false; avisar('Google ligado.');
   });
 };
 $('feed-copiar').onclick = async e => {
@@ -445,7 +456,7 @@ $('feed-copiar').onclick = async e => {
 };
 $('feed-trocar').onclick = async e => {
   const b = e.currentTarget;
-  if (!b.dataset.certeza) { b.dataset.certeza = 1; rotular(b, 'Trocar mesmo? Será preciso assinar de novo'); return; }
+  if (!b.dataset.certeza) { b.dataset.certeza = 1; rotular(b, 'Trocar mesmo?'); return; }
   try { ligarFeed(await api('feed', 'POST')); rotular(b, 'Link trocado'); } catch (x) { rotular(b, x.message); } delete b.dataset.certeza;
 };
 $('ag-agora').onclick = async e => { const b = e.currentTarget; b.disabled = true; rotular(b, 'Atualizando…'); await carregar(true); b.disabled = false; rotular(b, 'Atualizar agora'); };
@@ -461,7 +472,8 @@ async function verLembretes() {
   try { const d = await api('lembretes'); chavePush = d.chave; $('lem-minutos').value = d.minutos; } catch (e) { $('lem-erro').textContent = e.message; }
   const s = temPush && await inscricao().catch(() => null), negado = temPush && Notification.permission === 'denied';
   $('lem-iphone').hidden = temPush || !ehApple; $('lem-ligar').hidden = !temPush || !!s || negado; $('lem-teste').hidden = $('lem-desligar').hidden = !s;
-  $('lem-texto').textContent = s ? 'Ligados neste aparelho.' : negado ? 'Os avisos estão bloqueados. Libere as notificações do Hub nos ajustes do aparelho.' : temPush ? 'Receba um aviso antes de cada evento, inclusive os do Google.' : ehApple ? 'No iPhone e no iPad, os avisos só funcionam pelo ícone na Tela de Início:' : 'Este navegador não aceita avisos. Tente pelo Chrome, Edge ou Safari.';
+  $('lem-texto').textContent = s ? '' : negado ? 'Bloqueados. Libere as notificações do Hub nos ajustes do aparelho.' : temPush ? '' : ehApple ? 'No iPhone, só funcionam pelo ícone na Tela de Início:' : 'Este navegador não aceita avisos. Tente Chrome, Edge ou Safari.';
+  $('st-lembretes').textContent = s ? 'Ligados' : 'Desligados';
 }
 $('lem-ligar').onclick = e => enviar(e.currentTarget, $('lem-erro'), async () => {
   if (await Notification.requestPermission() !== 'granted') { await verLembretes(); throw new Error('Sem a sua permissão, o aparelho não mostra os avisos.'); }
@@ -484,16 +496,16 @@ async function verBackup() {
   const q = s => new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(s * 1000));
   try {
     const d = await api('backup');
-    $('bk-local').textContent = d.local ? `Última cópia na VPS: ${q(d.local)}. Uma por dia, guardadas por 14 dias.` : 'A primeira cópia sai em instantes.';
-    $('bk-fora').textContent = !d.temDestino ? 'Cópia fora da VPS: ainda não configurada.' : d.erro ? `A última cópia para a Azure falhou (${d.erro}). Ela é refeita a cada hora.` : `Última cópia na Azure: ${q(d.fora)}.`;
-    $('bk-fora').className = d.erro ? 'erro' : '';
+    $('bk-local').textContent = d.local ? q(d.local) : 'Saindo agora'; $('st-backup').textContent = d.erro ? 'Com erro' : d.local ? 'Em dia' : '';
+    $('bk-fora').textContent = !d.temDestino ? 'Desligada' : d.erro ? `Falhou (${d.erro}). Tenta de novo a cada hora.` : q(d.fora);
+    $('bk-fora').className = $('st-backup').className = d.erro ? 'erro' : '';
   } catch (e) { $('bk-local').textContent = e.message; }
 }
 
 async function verVersao() {
   try {
-    const d = await api('versao'); $('versao').className = d.erro ? 'erro' : 'dica';
-    $('versao').textContent = d.erro ? `A última atualização falhou e o site voltou para a versão anterior. ${d.erro}` : d.versao ? `Versão ${d.versao}. O site se atualiza sozinho.` : '';
+    const d = await api('versao'); $('versao').textContent = d.versao ? `Versão ${d.versao}` : '';
+    $('aj-falha').hidden = !d.erro; $('aj-falha').textContent = d.erro ? `A atualização falhou e a versão anterior voltou. ${d.erro}` : '';
   } catch { $('versao').textContent = ''; }
 }
 

@@ -85,7 +85,7 @@
 <dialog id="d-evento" aria-labelledby="ev-cab">
   <form id="f-evento" novalidate>
     <div class="topo"><h2 id="ev-cab">Novo evento</h2><button type="button" class="icone fechar" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="icones.svg#close"/></svg></button></div>
-    <fieldset id="ev-alcance" hidden><legend>Este evento se repete. Mudar:</legend><div class="opcoes"><label><input type="radio" name="alcance" value="dia">Só este dia</label><label><input type="radio" name="alcance" value="serie">Todas as datas</label></div><p class="dica" id="ev-alcance-dica" hidden>As datas abaixo são as do primeiro dia da série.</p></fieldset>
+    <fieldset id="ev-alcance" hidden><legend>Mudar</legend><div class="opcoes"><label><input type="radio" name="alcance" value="dia">Só este dia</label><label><input type="radio" name="alcance" value="serie">Todas as datas</label></div><p class="dica" id="ev-alcance-dica" hidden>Datas do primeiro dia da série.</p></fieldset>
     <label for="ev-titulo">Nome</label>
     <input id="ev-titulo" maxlength="200" autocomplete="off">
     <label class="marca"><input type="checkbox" id="ev-inteiro"> Dia inteiro</label>
@@ -97,17 +97,19 @@
       <div><label for="ev-d2">Termina</label><input id="ev-d2" type="date"></div>
       <div class="hora"><label for="ev-h2">Hora</label><input id="ev-h2" type="time"></div>
     </div>
+    <details id="ev-mais"><summary><span>Mais opções</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
     <div id="ev-repete-bloco"><label for="ev-repete">Repete</label>
     <select id="ev-repete"><option value="">Não repete</option><option value="DAILY">Todo dia</option><option value="WEEKLY">Toda semana</option><option value="MONTHLY">Todo mês</option><option value="YEARLY">Todo ano</option><option value="MANTER" hidden disabled>Personalizada (feita no Google)</option></select></div>
-    <p class="dica" id="ev-serie" hidden>Este evento se repete. A mudança vale para todas as datas.</p>
+    <p class="dica" id="ev-serie" hidden>A mudança vale para todas as datas.</p>
     <label for="ev-local">Local</label>
     <input id="ev-local" maxlength="300" autocomplete="off">
     <label for="ev-notas">Notas</label>
     <textarea id="ev-notas" rows="3" maxlength="4000"></textarea>
     <div id="ev-onde-bloco"><label for="ev-onde">Salvar em</label><select id="ev-onde"></select></div>
-    <p class="dica" id="ev-convidados" hidden>Os convidados não recebem aviso do que você mudar por aqui.</p>
+    </details>
+    <p class="dica" id="ev-convidados" hidden>Os convidados não são avisados.</p>
     <p class="erro" id="ev-erro" role="alert"></p>
-    <div class="rodape"><button type="button" id="ev-apagar" class="perigo"><svg class="ic" aria-hidden="true"><use href="icones.svg#trash"/></svg><span>Apagar</span></button><button class="forte">Salvar evento</button></div>
+    <div class="rodape"><button type="button" id="ev-apagar" class="perigo"><svg class="ic" aria-hidden="true"><use href="icones.svg#trash"/></svg><span>Apagar</span></button><button class="forte">Salvar</button></div>
   </form>
 </dialog>
 
@@ -121,105 +123,97 @@
   <div id="cores"></div>
   <label for="cor-livre">Outra cor</label>
   <input id="cor-livre" type="color">
-  <p class="dica">Cores escuras são clareadas para dar leitura.</p>
   <fieldset><legend>Fundo</legend><div id="tons" class="opcoes"><label><input type="radio" name="tom" value="preto">Preto</label><label><input type="radio" name="tom" value="tingido">Com a cor</label></div></fieldset>
   <p class="erro" id="cor-erro" role="alert"></p>
 </dialog>
 
 <dialog id="d-agendas" aria-labelledby="ag-cab">
-  <div class="topo"><h2 id="ag-cab">Ajustes</h2><button type="button" class="icone fechar" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="icones.svg#close"/></svg></button></div>
-  <button type="button" id="aj-cor"><svg class="ic" aria-hidden="true"><use href="icones.svg#brush"/></svg><span>Mudar a cor do site</span><i></i></button>
-  <ul id="ag-lista"></ul>
+  <div class="topo"><button type="button" class="icone" id="aj-voltar" aria-label="Voltar aos ajustes" hidden><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-left"/></svg></button><h2 id="ag-cab" tabindex="-1">Ajustes</h2><button type="button" class="icone fechar" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="icones.svg#close"/></svg></button></div>
 
-  <details id="ag-trazer">
-    <summary><svg class="ic" aria-hidden="true"><use href="icones.svg#calendar-2"/></svg><span>Mostrar minha agenda do Google aqui</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
-    <ol>
-      <li>No computador, abra as <a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noopener">configurações do Google Agenda</a>.</li>
-      <li>Na lista da esquerda, clique no nome da sua agenda.</li>
-      <li>Desça até “Endereço secreto no formato iCal” e copie.</li>
-      <li>Cole aqui embaixo.</li>
-    </ol>
-    <form id="f-agenda" novalidate>
-      <label for="ag-url">Endereço secreto</label>
-      <input id="ag-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://calendar.google.com/…/basic.ics">
-      <label for="ag-nome">Nome (se quiser mudar)</label>
-      <input id="ag-nome" maxlength="80" autocomplete="off">
-      <fieldset><legend>Cor</legend><div id="ag-cores"></div></fieldset>
-      <p class="erro" id="ag-erro" role="alert"></p>
-      <button class="forte">Conectar agenda</button>
-    </form>
-    <p class="dica">Usa só o calendário do iPhone? No app Calendário, toque no “i” ao lado do calendário, ative “Calendário Público” e cole o link aqui. Quem tiver esse link consegue ver o calendário.</p>
-  </details>
+  <section data-pag="">
+    <ul id="aj-menu">
+    <li><button type="button" id="aj-cor"><svg class="ic" aria-hidden="true"><use href="icones.svg#brush"/></svg><span>Cor do site</span><i></i><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-right"/></svg></button></li>
+    <li><button type="button" data-ir="agendas"><svg class="ic" aria-hidden="true"><use href="icones.svg#calendar-2"/></svg><span>Agendas</span><small id="st-agendas"></small><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-right"/></svg></button></li>
+    <li><button type="button" data-ir="lembretes"><svg class="ic" aria-hidden="true"><use href="icones.svg#bell"/></svg><span>Lembretes</span><small id="st-lembretes"></small><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-right"/></svg></button></li>
+    <li><button type="button" data-ir="celular"><svg class="ic" aria-hidden="true"><use href="icones.svg#smartphone"/></svg><span>Ver no celular</span><small id="st-celular"></small><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-right"/></svg></button></li>
+    <li><button type="button" data-ir="backup"><svg class="ic" aria-hidden="true"><use href="icones.svg#save"/></svg><span>Backup</span><small id="st-backup"></small><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-right"/></svg></button></li>
+    <li><button type="button" data-ir="senha"><svg class="ic" aria-hidden="true"><use href="icones.svg#lock"/></svg><span>Senha</span><small id="st-senha"></small><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-right"/></svg></button></li>
+    </ul>
+    <p class="erro" id="aj-falha" hidden></p>
+    <div class="rodape"><button type="button" id="sair"><svg class="ic" aria-hidden="true"><use href="icones.svg#logout"/></svg><span>Sair</span></button><small id="versao"></small></div>
+  </section>
 
-  <details id="aj-google">
-    <summary><svg class="ic" aria-hidden="true"><use href="icones.svg#pencil"/></svg><span>Editar o Google por aqui</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
-    <p id="go-estado" hidden></p>
-    <div id="go-passos">
-      <p>Envie a chave do robô, o arquivo <strong>.json</strong> que você baixou do Google Cloud.</p>
-      <p class="dica">A agenda precisa estar compartilhada com o e-mail do robô, com a permissão “Fazer alterações nos eventos”.</p>
-    </div>
-    <form id="f-google" novalidate>
-      <label for="go-arquivo">Arquivo da chave</label>
-      <input id="go-arquivo" type="file" accept=".json,application/json">
-      <label for="go-agenda">Seu Gmail <span id="go-opcional">(só se a agenda ainda não aparece aqui)</span></label>
-      <input id="go-agenda" type="email" autocomplete="email" spellcheck="false">
-      <p class="erro" id="go-erro" role="alert"></p>
-      <button class="forte">Ligar a edição</button>
-    </form>
-    <p class="dica">A chave fica só na sua VPS e não entra nos backups.</p>
-  </details>
+  <section data-pag="agendas" data-nome="Agendas" hidden>
+    <ul id="ag-lista"></ul>
+    <button type="button" id="ag-agora"><svg class="ic" aria-hidden="true"><use href="icones.svg#reload"/></svg><span>Atualizar agora</span></button>
+    <details id="aj-google">
+      <summary><svg class="ic" aria-hidden="true"><use href="icones.svg#pencil"/></svg><span id="go-titulo">Editar o Google por aqui</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
+      <form id="f-google" novalidate>
+        <label for="go-arquivo">Chave do robô (.json)</label>
+        <input id="go-arquivo" type="file" accept=".json,application/json">
+        <div id="go-gmail"><label for="go-agenda">Seu Gmail</label>
+        <input id="go-agenda" type="email" autocomplete="email" spellcheck="false"></div>
+        <p class="erro" id="go-erro" role="alert"></p>
+        <button class="forte">Ligar a edição</button>
+      </form>
+      <details class="ajuda"><summary><svg class="ic" aria-hidden="true"><use href="icones.svg#info-box"/></svg><span>Como funciona</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary><p>A chave é o arquivo baixado do Google Cloud. Compartilhe a agenda com o e-mail do robô, com a permissão “Fazer alterações nos eventos”.</p><p id="go-robo" hidden></p><p>A chave fica só na sua VPS, fora dos backups.</p></details>
+    </details>
+    <details id="ag-trazer">
+      <summary><svg class="ic" aria-hidden="true"><use href="icones.svg#plus"/></svg><span>Adicionar agenda</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
+      <form id="f-agenda" novalidate>
+        <label for="ag-url">Endereço secreto (iCal)</label>
+        <input id="ag-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://…/basic.ics">
+        <label for="ag-nome">Nome (opcional)</label>
+        <input id="ag-nome" maxlength="80" autocomplete="off">
+        <fieldset><legend>Cor</legend><div id="ag-cores"></div></fieldset>
+        <p class="erro" id="ag-erro" role="alert"></p>
+        <button class="forte">Conectar</button>
+      </form>
+      <details class="ajuda"><summary><svg class="ic" aria-hidden="true"><use href="icones.svg#info-box"/></svg><span>Onde acho o endereço</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary><p><strong>Google</strong>, no computador:</p><ol><li>Abra as <a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noopener">configurações da agenda</a>.</li><li>Clique no nome dela, à esquerda.</li><li>Copie o “Endereço secreto no formato iCal”.</li></ol><p><strong>iPhone:</strong> no app Calendário, toque no “i” da agenda e ative “Calendário Público”. Quem tiver o link consegue ver a agenda.</p></details>
+    </details>
+  </section>
 
-  <details>
-    <summary><svg class="ic" aria-hidden="true"><use href="icones.svg#smartphone"/></svg><span>Ver os eventos daqui no celular</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
-    <p>O celular passa a mostrar os eventos que você criar neste site.</p>
-    <p><strong>iPhone ou iPad:</strong> abra este site no aparelho e toque no botão.</p>
-    <a class="botao" id="feed-apple"><svg class="ic" aria-hidden="true"><use href="icones.svg#smartphone"/></svg><span>Assinar no iPhone</span></a>
-    <p><strong>Android:</strong> clique no botão pelo computador. A agenda aparece no Google Agenda do celular.</p>
-    <a class="botao" id="feed-google" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="icones.svg#calendar-2"/></svg><span>Assinar no Google Agenda</span></a>
-    <p class="dica">O Google busca novidades no ritmo dele e pode levar horas.</p>
-    <button type="button" id="feed-copiar"><svg class="ic" aria-hidden="true"><use href="icones.svg#copy"/></svg><span>Copiar o link</span></button>
-    <button type="button" id="feed-trocar" class="perigo"><svg class="ic" aria-hidden="true"><use href="icones.svg#link"/></svg><span>Trocar o link</span></button>
-    <p class="dica">Esse link abre sua agenda sem senha. Se ele vazar, troque.</p>
-  </details>
-  <details id="aj-lembretes">
-    <summary><svg class="ic" aria-hidden="true"><use href="icones.svg#bell"/></svg><span>Lembretes neste aparelho</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
+  <section data-pag="lembretes" data-nome="Lembretes" hidden>
     <p id="lem-texto"></p>
     <ol id="lem-iphone" hidden>
-      <li>Toque em compartilhar no navegador e escolha “Adicionar à Tela de Início”.</li>
-      <li>Abra o Hub pelo ícone novo e entre com a sua senha.</li>
-      <li>Volte aqui, em Ajustes, e ative os lembretes.</li>
+      <li>Toque em compartilhar → “Adicionar à Tela de Início”.</li>
+      <li>Abra o Hub pelo ícone novo.</li>
+      <li>Ative os lembretes aqui.</li>
     </ol>
-    <button type="button" class="forte" id="lem-ligar"><svg class="ic" aria-hidden="true"><use href="icones.svg#bell-ring"/></svg><span>Ativar lembretes</span></button>
-    <button type="button" id="lem-teste" hidden><svg class="ic" aria-hidden="true"><use href="icones.svg#send"/></svg><span>Enviar um teste</span></button>
-    <button type="button" id="lem-desligar" class="perigo" hidden><svg class="ic" aria-hidden="true"><use href="icones.svg#bell-off"/></svg><span>Desativar</span></button>
-    <label for="lem-minutos">Avisar com antecedência de</label>
+    <button type="button" id="lem-ligar" class="forte"><svg class="ic" aria-hidden="true"><use href="icones.svg#bell-ring"/></svg><span>Ativar neste aparelho</span></button>
+    <label for="lem-minutos">Avisar antes</label>
     <select id="lem-minutos"><option value="0">Na hora</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option></select>
-    <p class="dica">Eventos de dia inteiro avisam às 8h.</p>
+    <p class="dica">Dia inteiro: aviso às 8h.</p>
     <p class="erro" id="lem-erro" role="alert"></p>
-  </details>
+    <div class="lado"><button type="button" id="lem-teste" hidden><svg class="ic" aria-hidden="true"><use href="icones.svg#send"/></svg><span>Testar</span></button><button type="button" id="lem-desligar" class="perigo" hidden><svg class="ic" aria-hidden="true"><use href="icones.svg#bell-off"/></svg><span>Desativar</span></button></div>
+  </section>
 
-  <details>
-    <summary><svg class="ic" aria-hidden="true"><use href="icones.svg#lock"/></svg><span>Trocar a senha</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
+  <section data-pag="celular" data-nome="Ver no celular" hidden>
+    <p>Mostra no app de calendário os eventos salvos só neste site.</p>
+    <a class="botao" id="feed-apple"><svg class="ic" aria-hidden="true"><use href="icones.svg#smartphone"/></svg><span>Assinar no iPhone</span></a>
+    <a class="botao" id="feed-google" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="icones.svg#calendar-2"/></svg><span>Assinar no Google Agenda</span></a>
+    <div class="lado"><button type="button" id="feed-copiar"><svg class="ic" aria-hidden="true"><use href="icones.svg#copy"/></svg><span>Copiar link</span></button><button type="button" id="feed-trocar" class="perigo"><svg class="ic" aria-hidden="true"><use href="icones.svg#link"/></svg><span>Trocar link</span></button></div>
+    <details class="ajuda"><summary><svg class="ic" aria-hidden="true"><use href="icones.svg#info-box"/></svg><span>Saiba mais</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary><p>No Android, assine pelo computador: a agenda aparece no celular. O Google pode levar horas para atualizar.</p><p>O link abre esses eventos sem senha. Se ele vazar, troque.</p></details>
+  </section>
+
+  <section data-pag="backup" data-nome="Backup" hidden>
+    <dl><div><dt>Na VPS</dt><dd id="bk-local"></dd></div><div><dt>Na Azure</dt><dd id="bk-fora"></dd></div></dl>
+    <a class="botao" href="/api/backup/arquivo" download><svg class="ic" aria-hidden="true"><use href="icones.svg#download"/></svg><span>Baixar uma cópia</span></a>
+    <details class="ajuda"><summary><svg class="ic" aria-hidden="true"><use href="icones.svg#info-box"/></svg><span>Saiba mais</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary><p>A VPS faz uma cópia por dia e guarda as últimas 14.</p><p>Ela tem as tarefas, os eventos salvos só neste site e o endereço secreto das agendas. Guarde só para você.</p></details>
+  </section>
+
+  <section data-pag="senha" data-nome="Senha" hidden>
     <form id="f-senha" novalidate>
       <input type="text" name="username" value="hub" autocomplete="username" hidden>
       <label for="s-atual">Senha atual</label>
       <input id="s-atual" type="password" autocomplete="current-password">
       <label for="s-nova">Senha nova</label>
       <input id="s-nova" type="password" autocomplete="new-password" aria-describedby="s-dica">
-      <p class="dica" id="s-dica">Pelo menos 10 caracteres. Os outros aparelhos vão precisar entrar de novo.</p>
+      <p class="dica" id="s-dica">10 caracteres ou mais. Os outros aparelhos saem.</p>
       <p class="erro" id="s-erro" role="alert"></p>
       <button class="forte">Trocar senha</button>
     </form>
-  </details>
-
-  <details>
-    <summary><svg class="ic" aria-hidden="true"><use href="icones.svg#save"/></svg><span>Backup</span><svg class="ic" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
-    <p id="bk-local"></p><p id="bk-fora"></p>
-    <a class="botao" href="/api/backup/arquivo" download><svg class="ic" aria-hidden="true"><use href="icones.svg#download"/></svg><span>Baixar uma cópia agora</span></a>
-    <p class="dica">A cópia tem os eventos criados só aqui, as tarefas e o endereço secreto da agenda, se houver. Guarde só para você.</p>
-  </details>
-  <p class="dica" id="versao"></p>
-  <div class="rodape"><button type="button" id="sair"><svg class="ic" aria-hidden="true"><use href="icones.svg#logout"/></svg><span>Sair deste aparelho</span></button><button type="button" id="ag-agora"><svg class="ic" aria-hidden="true"><use href="icones.svg#reload"/></svg><span>Atualizar agora</span></button></div>
+  </section>
 </dialog>
 <script src="fundo.js"></script>
 <script src="rapida.js"></script>
